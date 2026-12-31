@@ -1,0 +1,201 @@
+{
+  "checkpoint": "model_delta.safetensors",
+  "checkpoint_sha256": "2dfc3fd7a7b89cbe076bd460231e6beddf1fac4b41ac64d0aa31df62a942e21f",
+  "dtype": "fp32",
+  "device": "cuda",
+  "n_calls": 173,
+  "n_planned_rows": 1886,
+  "n_all_rows": 5129,
+  "wall_s": 51.0,
+  "planned": {
+    "n_rows": 1886,
+    "n_yes": 307,
+    "n_no": 1579,
+    "BA_end": 0.9062,
+    "TPR_end": 0.8567,
+    "FA_end": 0.0443,
+    "FA_end[near_miss]": [
+      0.0862,
+      499
+    ],
+    "FA_end[polarity]": [
+      0.0743,
+      148
+    ],
+    "FA_end[same_area]": [
+      0.0,
+      37
+    ],
+    "FA_end[other]": [
+      0.0333,
+      180
+    ],
+    "FA_end[request]": [
+      0.014,
+      715
+    ],
+    "FA_end[hard]": [
+      0.0835,
+      647
+    ],
+    "FA_end[xtalk]": [
+      0.0802,
+      324
+    ],
+    "commit_rate": 1.0,
+    "yes_rows_committed": 1.0,
+    "BA_commit": 0.9037,
+    "TPR_commit": 0.8632,
+    "FA_commit": 0.0557,
+    "yes_commit_minus_settle_frames_median": 5.0,
+    "yes_commit_before_turn_end": 0.9585,
+    "yes_commit_too_early": 0.0642,
+    "n_yes_correct_commit": 265,
+    "ready_flicker_rows": [
+      141,
+      1886
+    ],
+    "caller_sequences": 1590,
+    "caller_ready_frames_total": 1,
+    "caller_ready_sequences_with_any": 1,
+    "BA_end_ci": [
+      0.892,
+      0.918
+    ],
+    "prec_commit": 0.7507,
+    "tp_fp_commit": [
+      265,
+      353
+    ],
+    "prec_end": 0.7898,
+    "tp_fp_end": [
+      263,
+      333
+    ],
+    "outside_window_ready_rate": 0.03568,
+    "outside_window_ready_yes_rate": 0.00683
+  },
+  "all_pairs": {
+    "n_rows": 5129,
+    "n_yes": 513,
+    "n_no": 4616,
+    "BA_end": 0.8865,
+    "TPR_end": 0.7953,
+    "FA_end": 0.0223,
+    "FA_end[near_miss]": [
+      0.0862,
+      499
+    ],
+    "FA_end[polarity]": [
+      0.0743,
+      148
+    ],
+    "FA_end[same_area]": [
+      0.0,
+      37
+    ],
+    "FA_end[other]": [
+      0.0333,
+      180
+    ],
+    "FA_end[request]": [
+      0.0115,
+      3752
+    ],
+    "FA_end[hard]": [
+      0.0835,
+      647
+    ],
+    "FA_end[xtalk]": [
+      0.0302,
+      860
+    ],
+    "commit_rate": 1.0,
+    "yes_rows_committed": 1.0,
+    "BA_commit": 0.8907,
+    "TPR_commit": 0.809,
+    "FA_commit": 0.0275,
+    "yes_commit_minus_settle_frames_median": 5.0,
+    "yes_commit_before_turn_end": 0.9566,
+    "yes_commit_too_early": 0.0723,
+    "n_yes_correct_commit": 415,
+    "ready_flicker_rows": [
+      340,
+      5129
+    ],
+    "caller_sequences": 1995,
+    "caller_ready_frames_total": 1,
+    "caller_ready_sequences_with_any": 1,
+    "BA_end_ci": [
+      0.878,
+      0.895
+    ],
+    "prec_commit": 0.7657,
+    "tp_fp_commit": [
+      415,
+      542
+    ],
+    "prec_end": 0.7984,
+    "tp_fp_end": [
+      408,
+      511
+    ]
+  },
+  "call_bootstrap_95ci": {
+    "BA_end": [
+      0.9062,
+      0.8791,
+      0.9301
+    ],
+    "TPR_end": [
+      0.8567,
+      0.803,
+      0.9037
+    ],
+    "FA_end": [
+      0.0443,
+      0.0308,
+      0.0599
+    ],
+    "BA_commit": [
+      0.9037,
+      0.8773,
+      0.9272
+    ],
+    "TPR_commit": [
+      0.8632,
+      0.8127,
+      0.9084
+    ],
+    "FA_commit": [
+      0.0557,
+      0.0404,
+      0.0732
+    ],
+    "prec_end": [
+      0.7898,
+      0.7206,
+      0.8488
+    ],
+    "prec_commit": [
+      0.7507,
+      0.6783,
+      0.8136
+    ],
+    "too_early": [
+      0.0642,
+      0.0379,
+      0.094
+    ],
+    "FA_xtalk_end": [
+      0.0802,
+      0.0414,
+      0.1238
+    ],
+    "FA_hard_end": [
+      0.0835,
+      0.0533,
+      0.1184
+    ]
+  }
+}

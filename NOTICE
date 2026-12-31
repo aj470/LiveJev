@@ -1,0 +1,188 @@
+LiveJev
+Copyright 2026 Ayush Joshi
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+--------------------------------------------------------------------------------
+INDEPENDENT PROJECT NOTICE
+--------------------------------------------------------------------------------
+
+LiveJev is an independent research project inspired by typed decision
+interfaces and is not affiliated with or endorsed by TypeSafe AI.
+
+--------------------------------------------------------------------------------
+THIRD-PARTY NOTICES AND ATTRIBUTIONS
+--------------------------------------------------------------------------------
+
+This repository contains original source code licensed under the Apache License,
+Version 2.0. Running LiveJev requires third-party models and libraries governed
+by their respective licenses:
+
+1. Kyutai Moshi 7B (`kyutai/moshiko-pytorch-bf16` / `kyutai/moshi`)
+   - License: CC-BY-4.0 (model weights) and MIT License (inference/reference code)
+   - Authors / Copyright: Kyutai (Défossez et al., 2024)
+   - URL: https://huggingface.co/kyutai/moshiko-pytorch-bf16
+   - Repository: https://github.com/kyutai-labs/moshi
+   - LiveJev reads block 25 and final normalized output ("32") hidden states
+     from Moshi at 12.5 Hz. Moshi weights and code are NOT redistributed here.
+
+2. Qwen3-Embedding-0.6B (`Qwen/Qwen3-Embedding-0.6B`)
+   - License: Apache License, Version 2.0
+   - Copyright: Alibaba Cloud / Qwen Team (Zhang et al., 2025)
+   - URL: https://huggingface.co/Qwen/Qwen3-Embedding-0.6B
+   - LiveJev freezes Qwen3-Embedding-0.6B (pinned revision
+     97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3) and attaches TaskMoE-LoRA
+     adapters, a PlatonicBridge projection, and lightweight decision heads.
+     Base Qwen3-Embedding-0.6B weights are NOT redistributed.
+
+3. Hugging Face Transformers & Safetensors
+   - License: Apache License, Version 2.0
+   - Copyright: The HuggingFace Team
+   - URL: https://github.com/huggingface/transformers
+   - URL: https://github.com/huggingface/safetensors
+
+4. PyTorch
+   - License: BSD 3-Clause License
+   - Copyright: Meta Platforms, Inc. and affiliates / PyTorch Contributors
+   - URL: https://github.com/pytorch/pytorch
+
+--------------------------------------------------------------------------------
+TOOLS USED TO PREPARE TRAINING AND EVALUATION DATA (NOT REDISTRIBUTED)
+--------------------------------------------------------------------------------
+
+5. Kokoro TTS (`hexgrad/Kokoro-82M`)
+   - License: Apache License, Version 2.0
+   - URL: https://huggingface.co/hexgrad/Kokoro-82M
+   - Used to synthesize caller audio for training and evaluation calls.
+     No Kokoro weights are redistributed here. The caller's voice in the demo
+     reel's call clips (see below) is Kokoro-generated speech.
+
+6. OpenAI Whisper
+   - License: MIT License
+   - Copyright: OpenAI
+   - URL: https://github.com/openai/whisper
+   - Used offline for word-level alignment of agent turns when building labels.
+     Whisper is not used at inference and is not redistributed here.
+
+7. CREMA-D (Crowd-sourced Emotional Multimodal Actors Dataset)
+   - License: Open Database License (ODbL) v1.0 (database) and Database Contents
+     License (DbCL) v1.0 (contents)
+   - Authors: Houwei Cao, David G. Cooper, Michael K. Keutmann, Ruben C. Gur,
+     Ani Nenkova, and Ragini Verma (IEEE Transactions on Affective Computing, 2014)
+   - URL: https://github.com/CheyneyComputerScience/CREMA-D
+   - License URL: https://opendatacommons.org/licenses/odbl/1-0/
+   - Training actor split (64 actors, excluding held-out test actors and test
+     sentence DFA) was used to train vocal-prosody decision weights. Neither raw
+     CREMA-D training audio nor derived CREMA-D feature databases are
+     redistributed here; short illustrative test-speaker audio excerpts appear
+     only inside the demonstration videos and social cuts listed in item 15
+     below under CREMA-D's ODbL 1.0 / DbCL 1.0 terms with attribution.
+
+8. EMNS (Emotive Narrative Storytelling, OpenSLR SLR136)
+   - License: Apache License, Version 2.0
+   - URL: https://openslr.org/136/
+   - Used for expressive real-human vocal-prosody training. No audio or feature
+     files are redistributed here.
+
+9. LibriSpeech ASR Corpus
+   - License: CC-BY-4.0
+   - Authors: Vassil Panayotov, Guoguo Chen, Daniel Povey, and Sanjeev Khudanpur (2015)
+   - URL: https://www.openslr.org/12
+   - Used for real-human short-utterance lexical grounding, speech-to-text
+     semantic bridge alignment (3,823 `train-clean-100` / 500 `dev-clean` clips),
+     and open-domain QA training. No audio or feature files are redistributed here.
+
+10. AMI Meeting Corpus (IHM subset)
+    - License: CC-BY-4.0
+    - Authors: Jean Carletta, Simone Ashby, Sebastien Bourban, Mike Flynn,
+      Mael Guillemot, Thomas Hain, Jaroslav Kadlec, Vasilis Karaiskos,
+      Wessel Kraaij, Melissa Kronenthal, Guillaume Lathoud, Mike Lincoln,
+      Agnes Lisowska, Iain McCowan, Wilfried Post, Dennis Reidsma, and
+      Pierre Wellner (MLMI, 2005)
+    - URL: https://groups.inf.ed.ac.uk/ami/corpus/
+    - Used for spontaneous conversational speech-to-text bridge alignment and
+      open-domain QA training (8,000 train / 200 val clips). No audio or feature
+      files are redistributed here.
+
+11. Qwen3-4B-Instruct-2507 (`Qwen/Qwen3-4B-Instruct-2507`)
+    - License: Apache License, Version 2.0
+    - Copyright: Alibaba Cloud / Qwen Team
+    - URL: https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+    - Used offline as an open-source teacher to synthesize open-domain binary
+      (`yes_no`) and multi-option (`choice`) training questions from LibriSpeech
+      and AMI transcripts (67,777 train / 3,079 val rows). Not used at inference
+      and not redistributed here.
+
+12. Multi-Accent Synthetic Caller Pool (Kyutai TTS, Unmute Voice Donations,
+    Kyutai Voices, and Public Intent/Dialogue Source Texts)
+    - Speech engine & voices: Synthesized using Kyutai TTS with Unmute CC0-1.0
+      voice donations and Kyutai CC-BY-4.0 voices (including Alba MacKenna,
+      CC-BY-4.0).
+    - Source texts: Driven by utterances drawn from public intent and dialogue
+      corpora including MINDS-14 (CC-BY-4.0), Banking77, CLINC150, and MASSIVE
+      (derived from SLURP).
+    - License scope caveat: The Kyutai TTS engine and voice licenses (CC0-1.0 /
+      CC-BY-4.0) do NOT cover the underlying third-party source text datasets,
+      and no blanket commercial clearance is claimed over those source texts.
+    - No raw or synthetic training audio, transcripts, or feature files from
+      this pool are redistributed here.
+
+Notes on evaluation benchmarks:
+- RAVDESS (Livingstone & Russo, 2018; 96 clips, 16 actors; CC-BY-NC-SA-4.0) was
+  NEVER used in training and is strictly evaluation-only as a held-out
+  cross-corpus vocal-emotion benchmark.
+- MINDS-14 (Gerz et al., EMNLP 2021; 294 eval clips; CC-BY-4.0) and SLURP
+  (Bastianelli et al., EMNLP 2020; 306 test clips; audio CC-BY-NC-4.0, text
+  CC-BY-4.0): Original real-human MINDS-14 and SLURP recordings were NEVER used
+  in training. However, the multi-accent synthetic caller training pool (item
+  12) included 27 synthetic utterances derived from MINDS-14 text (4 exact
+  transcript matches with the MINDS-14 eval set) and MASSIVE-derived synthetic
+  utterances (MASSIVE is derived from SLURP; 2 exact transcript matches with
+  the SLURP test set). Sensitivity checks excluding exact matches yield 77.6%
+  (225/290) on MINDS-14 Choice and 34.2% on SLURP Choice; these sensitivity
+  checks do not establish strict dataset-level zero-shot transfer.
+
+--------------------------------------------------------------------------------
+DEMO VIDEOS (SEPARATE FROM APACHE-2.0 CODE AND WEIGHTS LICENSE)
+--------------------------------------------------------------------------------
+(docs/assets/LiveJev_Launch_Reel.mp4, docs/assets/LiveJev_Emotion_Demo.mp4,
+docs/assets/LiveJev_demo.gif, and docs/assets/social/*)
+
+Notice: The demonstration video audio tracks listed in items 13-15 below (paid
+non-beta ElevenLabs narration/SFX and CREMA-D unseen-speaker clips under ODbL
+1.0 / DbCL 1.0) are explicitly separate from the Apache License 2.0 covering
+LiveJev's original source code and model weights.
+
+13. ElevenLabs
+    - URL: https://elevenlabs.io
+    - The reel's narration (a stock voice) and its sound effects were generated
+      using a paid non-beta ElevenLabs account. The background music was
+      synthesized by the project's own code.
+
+14. Call clips inside the demo videos
+    - Scripted demo calls with fictional brands. The agent's voice is Moshi 7B
+      (item 1); the caller's voice is Kokoro TTS (item 5).
+
+15. Unseen-actor vocal-emotion clips inside `docs/assets/LiveJev_Launch_Reel.mp4`,
+    `docs/assets/LiveJev_Emotion_Demo.mp4`, and the social cuts in
+    `docs/assets/social/` (`LiveJev_Reel_Social.mp4`,
+    `LiveJev_Clip2_Tone.mp4`)
+    - Source: CREMA-D (Crowd-sourced Emotional Multimodal Actors Dataset),
+      Houwei Cao, David G. Cooper, Michael K. Keutmann, Ruben C. Gur,
+      Ani Nenkova, and Ragini Verma (IEEE Transactions on Affective Computing,
+      2014).
+    - License: Open Database License (ODbL) v1.0 / Database Contents License
+      (DbCL) v1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
+    - Short illustrative excerpts from an unseen CREMA-D test speaker appear
+      solely inside the videos listed above to demonstrate real-human vocal
+      prosody detection.

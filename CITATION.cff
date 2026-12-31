@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "LiveJev: Typed Decisions About Both Speakers from the Hidden States of a Full-Duplex Speech Model"
+message: "If you use LiveJev or reference this technical report, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: Ayush
+    family-names: Joshi
+    email: "ayush.joshi8@gmail.com"
+version: "1.0.0"
+date-released: "2026-12-31"
+license: Apache-2.0
+repository-code: "https://github.com/aj470/LiveJev"
+url: "https://huggingface.co/aj4700/LiveJev"
+keywords:
+  - full-duplex spoken dialogue
+  - speech language models
+  - typed decision models
+  - streaming audio
+  - hidden-state probing
+  - vocal prosody
+  - real-time guardrails
+  - Moshi

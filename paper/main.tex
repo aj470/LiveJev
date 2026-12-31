@@ -1,0 +1,494 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[top=0.50in,bottom=0.52in,left=0.52in,right=0.52in]{geometry}
+\linespread{0.96}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{microtype}
+\setlist{nosep,leftmargin=*}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\newcommand{\ready}{\textsc{ready}}
+\newcommand{\defer}{\textsc{defer}}
+\hypersetup{colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black}
+\emergencystretch=1.5em
+\setlength{\abovedisplayskip}{3.5pt}
+\setlength{\belowdisplayskip}{3.5pt}
+\setlength{\abovedisplayshortskip}{2pt}
+\setlength{\belowdisplayshortskip}{2pt}
+\setlength{\floatsep}{5pt plus 1pt minus 1pt}
+\setlength{\textfloatsep}{7pt plus 1pt minus 1pt}
+\setlength{\dblfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{7pt plus 1pt minus 1pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\raggedbottom
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+
+\title{LiveJev: Typed Decisions About Both Speakers\\
+from the Hidden States of a Full-Duplex Speech Model\\[3pt]
+\large Technical Report}
+\author{Ayush Joshi\textsuperscript{*} \\ \small Independent Researcher}
+\date{31 December 2026}
+
+\begin{document}
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+\vspace{-10pt}
+\begin{center}
+\begin{minipage}{0.88\textwidth}
+\begin{center}
+{\normalsize\bfseries Abstract}
+\end{center}
+\vspace{-4pt}
+\small
+Real-time voice agents rely on structured signals while a call is running, including intent routing, vocal-tone monitoring, and live guardrails over both speakers. Native full-duplex speech models such as Moshi have no caller transcript stage, so monitoring them usually means a parallel ASR and text classifier, which adds latency and discards vocal tone. We present LiveJev, a streaming decision model with 24.71M trained parameters on top of frozen Qwen3-Embedding-0.6B (402.2M active per streaming event, 620.5M loaded in total, excluding host Moshi 7B) that supports typed yes/no, multiple-choice and 0--5 score questions about either speaker directly from frozen Moshi 7B hidden states every 80\,ms (two core layers plus an optional two-layer early acoustic tap), with a per-question \ready/\defer{} signal at a fixed 0.5 threshold (agent evaluation tests yes/no; caller evaluation tests all three types). A gate selects about 16--20\% of frames as events; a speech-to-text aligned linear bridge passes them to a frozen Qwen3-Embedding-0.6B with routed LoRA experts and an option-aware cached prefix, while a causal prosody branch reads every frame. No external ASR or hand-written turn-taking rules are used. On 173 held-out agent calls, balanced accuracy is 90.6\% at turn end, with only 1 false \ready{} across 135,070 caller-speech question-frames. On caller validation data, accuracy is 90.0\% at endpoint and 74.9\% at first \ready. On 168 held-out real-human clips, 6-emotion AUC is 84.3\% (CREMA-D) and 82.4\% (RAVDESS) with 0\% control false positives, matching or exceeding the 4.2B and 4.7B offline Audio-Jev models on AUC and 0.5-cut balanced accuracy (while a 0.93B offline model scores higher on raw AUC with 90.6\% RAVDESS human-representative control false positives at the 0.5 threshold). On held-out real-human MINDS-14 and SLURP audio (with synthetic text overlap in the caller TTS pool; Section~\ref{sec:data}), choice accuracy is 77.9\% and 34.3\% (77.6\% and 34.2\% excluding exact transcript matches), below ASR+text pipelines and 4B audio models. With ten concurrent questions on the pre-alignment checkpoint, median active-event latency excluding Moshi was 7.04\,ms on NVIDIA L4 using CUDA graphs in BF16 (6.04\,ms with INT8 weight-only quantization) and 10.80\,ms on Apple M4 Pro using MLX in FP16.
+
+\smallskip
+\noindent\textbf{Keywords:} full-duplex spoken dialogue; speech language models; typed decision models; streaming audio; hidden-state probing; vocal prosody; real-time guardrails; Moshi
+\end{minipage}
+\end{center}
+\vspace{2pt}
+\noindent\rule{\textwidth}{0.4pt}
+\vspace{8pt}
+\end{@twocolumnfalse}
+]
+\begingroup\renewcommand\thefootnote{*}\footnotetext{Correspondence: \texttt{ayush.joshi8@gmail.com}}\endgroup
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../docs/livejev_architecture.pdf}
+\caption{LiveJev (24.71M trained parameters). Moshi runs unchanged; read-only taps take block~25 (0-indexed) and its final normalized output (``32''), plus an optional early acoustic tap at blocks 8 and 12 (layer-25-only drop-in stays within 0.1--0.2\,pts on 6-emotion AUC across our 168-clip real-human test). A gate turns normalized states into events ($\sim$16--20\% of frames), which pass through a speech-to-text aligned linear bridge into frozen Qwen3-Embedding-0.6B with fused QKV/GateUp, pre-folded routed LoRA, an option-aware cached prefix for multi-way choice, and a static ring-buffer KV cache under static CUDA graphs. A shared-audio causal prosody branch (4.53M) reads layer~25 (+ optional 8+12) through a causal GRU and caller-gated running $[\mathrm{mean},\max]$ accumulator into three zero-initialized gated pathways ($\Delta h_{\text{pros}}$, $\Delta\text{yn}$, $\Delta\text{score}$), while a trained FiLM-conditioned GRU (held fixed during final alignment and fine-tuning) emits per-frame \ready/\defer{} at a fixed 0.5 cut. Grey parts are frozen and blue parts are trained.}
+\label{fig:arch}
+\end{figure*}
+
+
+%=====================================================================
+\section{Introduction}
+Full-duplex speech language models such as Moshi~\cite{moshi} listen and speak simultaneously in a single causal stream at 12.5\,Hz, replacing the traditional ASR--LLM--TTS cascade. Eliminating explicit speech-to-text transcription enables low-latency turn-taking and preserves vocal nuance, but it also removes the intermediate text boundary where voice systems normally attach intent routing, sentiment tracking, dialogue state monitoring, and safety guardrails.
+
+Today, extracting structured, typed decisions (a yes/no probability, a distribution over named choices, or a level on an ordered scale) from a live full-duplex call forces a trade-off: run a parallel ASR and text classifier (adding latency and discarding vocal prosody), or wait for a post-turn audio model after the utterance ends. Yet Moshi's internal hidden states already encode both speakers' spoken content and acoustic delivery causally on every 80\,ms frame. We ask whether a single compact model can read those frozen hidden states directly to answer open plain-English typed questions about \emph{both} speakers in real time, and decide on every frame whether each answer is \ready{} to act on or should \defer.
+
+\newpage
+\noindent\textbf{Contributions.} LiveJev addresses this problem with three design choices:
+\begin{enumerate}[topsep=3pt,itemsep=2pt]
+\item \textbf{One model for both speakers.} The same 24.71M trained parameters answer questions about the caller and about the agent, in one batch. They support yes/no, choice and ordinal score questions and give each question its own \ready/\defer{} signal on every 80\,ms frame.
+\item \textbf{States only at run time, with speech-to-text alignment and option-aware choice.} The inputs are Moshi's frozen hidden states and the typed questions, with no external ASR, no second audio encoder, and no transcript decoding at run time. Explicit speech-to-text embedding alignment maps Moshi events directly into frozen Qwen3-Embedding-0.6B's semantic space (99.4\% held-out LibriSpeech R@1, 95.0\% AMI R@1), and an option-aware cached prefix lets the reader attend over every candidate choice option before the first audio frame arrives ($+$11.6\,pts on MINDS-14 and $+$9.5\,pts on SLURP choice).
+\item \textbf{Sparse event-gated backbone + multi-pathway causal prosody.} A two-output gate decides when the frozen language model runs ($\sim$16--20\% of frames); between events its output is held while a shared-audio causal prosody branch and FiLM \ready{} GRU run on every 80\,ms frame. With 10 concurrent questions on the pre-alignment checkpoint (excluding Moshi), fused QKV/GateUp + pre-folded LoRA + static CUDA graphs execute in 7.04\,ms active / 0.47\,ms idle (\texttt{bf16}) and 6.04\,ms active (\texttt{int8wo}) on an NVIDIA L4 GPU, and our MLX engine executes in 10.80\,ms active (\texttt{fp16}) on Apple M4 Pro (Section~\ref{sec:speed}).
+\end{enumerate}
+
+%=====================================================================
+\section{Related Work}
+\paragraph{Typed decision models and audio decision systems.} TypeSafe's Jev~\cite{jevblog,jevdocs} defines three typed question families over a text state (\texttt{noul} for yes/no, \texttt{choice}, and \texttt{score}), and OpenAI's Decisions API~\cite{openaidecisions} similarly evaluates batched \texttt{predicate}, \texttt{choice}, and \texttt{score} questions over text, JSON, and images. Deu{\ss}er et al.~\cite{deusser2026jevbench} benchmark Jev across 37 text datasets, while Rastogi and Saravia~\cite{rastogi2026smallheads} show in a controlled study that compact cosine decision readouts match far larger classification heads, which is consistent with LiveJev's lightweight cosine/CORAL answer head. LiveJev answers the same three typed primitives from speech model states; it is an independent research project and is not affiliated with or endorsed by TypeSafe AI. On open non-autoregressive System-1 text decision models, Laya (421M ModernBERT-large) and Vega-U (frozen Qwen3.5 reader coupled to a 16--20M dynamical decision engine with conformal abstention)~\cite{layavega2026} release under Apache-2.0 and support audio inputs via \texttt{vegaml}'s \texttt{decide\_audio()} ASR-to-text pipeline (\texttt{distil-whisper/distil-small.en}). On direct audio, three recent open Audio-Jev systems attach external audio encoders to 0.9B--4.7B LLMs: Qwen-Audio-Jev~\cite{qwenaudiojev2026} provides a unified audio-decision interface supporting complete-clip queries and a 160\,ms \texttt{<decide\_streaming>} mode (trained only on VAD/SNR); AudioJev~\cite{audiojev2026} trains direct complete-clip audio decisions with order-calibrated RD-SKL probabilities; and DuplexJev~\cite{duplexjev} feeds an external ASR encoder into a frozen LLM for utterance-level single-token distributions. None of these probe a full-duplex speech model's hidden states or emit learned per-frame \ready/\defer{} timing across both speakers. Elsewhere, the Hume Audio Decision API~\cite{humeaudio} offers closed-source clip-level audio decisions ($\sim$220\,ms median latency), and Neuphonic's NeuDecide~\cite{neudecide} is a 55.5M-parameter single-speaker utterance-to-tool ONNX model. Sections~\ref{sec:competitors} and~\ref{sec:nonemo} benchmark LiveJev head-to-head against both the open Audio-Jev models and Apache-2.0 ASR+text pipelines (Laya and Vega-U 0.8B/4B) across both the 168 real-human emotion/content clips and a 600-clip non-emotion spoken-intent benchmark (MINDS-14~\cite{minds14} and SLURP~\cite{slurp}) on the same GPU; closed-source APIs and autoregressive ASR+LLM prompting cascades remain unbenchmarked.
+
+\paragraph{Probing and reading hidden states.} Patchscopes~\cite{patchscopes}, LatentQA~\cite{latentqa}, and Activation Oracles~\cite{activationoracles} inspect a language model's internal activations by decoding natural-language explanations from an auxiliary LLM, while Plato's Key~\cite{platoskey} maps cross-model representations via orthogonal alignment motivated by the Platonic representation hypothesis~\cite{platonic}. Whereas these methods perform offline text-LLM prose decoding or single-shot alignment, LiveJev runs 12.5\,Hz streaming, cross-modal, non-autoregressive typed decisions with learned per-frame \ready/\defer{} gating.
+
+\paragraph{Probing, safety, and state tracking in full-duplex speech models.} Moshi~\cite{moshi} models caller and agent speech in one causal stream, Full-Duplex-Bench~\cite{fdb} benchmarks turn-taking, and probing frozen speech representations is well established~\cite{superb}. Recent work shows Moshi's residual stream carries rich latent signals: BRIDGE~\cite{bridge} uncovers a representation--execution gap and probes frozen hidden states for closed-set Speak/Listen turn-taking control; Kuli~\cite{kuli} demonstrates linear decodability of four emotions in Moshi's residual stream; and Kuzmin et al.~\cite{kuzmin} probe layer-wise speaker privacy across Moshi's layers. Meanwhile, DuplexJail~\cite{duplexjail} exposes spoken interruption attacks on full-duplex models, motivating live, sub-second dual-speaker monitoring. Chiba and Higashinaka~\cite{chiba2025} fine-tune Moshi on fixed dialogue state tracking slots, whereas LiveJev keeps Moshi frozen and answers open plain-English questions. In streaming text-LLM safety, Stop Early, Spend Less~\cite{stopearly} and SentGuard~\cite{sentguard} monitor token- or sentence-level streams; LiveJev extends streaming hidden-state monitoring to full-duplex audio across both speakers.
+
+\paragraph{Architectural building blocks.} LiveJev combines frozen Qwen3-Embedding~\cite{qwen3emb}, FiLM conditioning~\cite{film}, LoRA~\cite{lora} with question-routed mixture-of-experts adaptation~\cite{loramoe}, prefix-plus-sliding-window KV caching inspired by StreamingLLM~\cite{streamingllm}, CORAL ordinal regression~\cite{coral}, a dual-path causal prosody branch, and a Plato's Key--inspired closed-form ridge initialization~\cite{platonic,platoskey} followed by contrastive speech-to-text embedding alignment.
+
+%=====================================================================
+\section{Method}\label{sec:method}
+Figure~\ref{fig:arch} shows the model. Below, $t$ indexes 80\,ms frames and $q$ one of the $R$ typed questions.
+
+\subsection{State stream and event gate}
+The speech backbone is frozen Moshi 7B.\footnote{Checkpoint \path{kyutai/moshiko-pytorch-bf16}.} On each frame we read block~25 (0-indexed) of its 32-block temporal transformer and its final normalization (``32''), standardize each 4096-dim vector with a fixed normalizer shared across both sides, and concatenate them into $x_t\in\mathbb{R}^{8192}$. An optional early acoustic tap $x_t^{\text{early}}\in\mathbb{R}^{8192}$ (blocks~8 and~12, z-scored with the same normalizer bundle) can also be supplied to the prosody branch. Although Moshi's hidden states are co-trained with its internal Inner Monologue text stream~\cite{moshi}, LiveJev reads only these continuous residual vectors without decoding text tokens.
+
+A linear layer with a sigmoid gives $p_t=(p_t^{\text{word}},p_t^{\text{call}})$, both cut at 0.5. Events are built causally: on an agent word, $x_t$ is emitted; caller-active frames are averaged every 4 active frames with an immediate flush on the first inactive frame; on collision, the agent frame takes precedence. This deterministic 4-frame caller event-builder stride is the only fixed temporal aggregation in the pipeline. Fitted on training calls with unweighted BCE and then fixed, the gate reaches 95.1\% F1 for agent words and 98.4\% for caller speech, firing on 16.05\% of agent validation frames and 20.0\% of caller validation frames.
+
+\subsection{Event reader, option-aware choice prefix, and Turbo streaming}\label{sec:turbo}
+Each event vector is mapped by a linear bridge ($8192\to1024$) into layer~4 (0-indexed) of frozen Qwen3-Embedding-0.6B~\cite{qwen3emb} and run through layers 4--27 plus final norm. The bridge starts from a closed-form ridge regression into layer~4, is refined via contrastive speech-to-text embedding alignment (anchor weight 0.005 toward the prior anchor; Section~\ref{sec:train}), and is then re-anchored to the aligned weights (anchor weight 0.05 on the agent stream) during joint decision fine-tuning.
+
+\paragraph{Option-aware choice prefix.} For \texttt{yes\_no} and \texttt{score} questions, the question prefix cached before the call is \texttt{"Question: \{q\}\textbackslash nWhat was said:"}. When a multi-way \texttt{choice} question ($K>2$ in training; any non-yes/no \texttt{choice} at inference) uses only this option-blind prefix, the event reader must compress an arbitrary utterance into a single 1024-dim vector without knowing which categories are being contrasted. With an \emph{option-aware choice prefix}, we format the candidate options onto separate lines once into the static cached prefix before the call begins: \texttt{"Question: \{q\}\textbackslash nOptions:\textbackslash n1. \{o\_1\}\textbackslash n\ldots\textbackslash nK. \{o\_K\}\textbackslash nWhat was said:"}.
+Because the prefix KV cache is prefilled once at call reset, Qwen3 layers 4--27 attend directly over every candidate option as audio events arrive with zero extra parameters and negligible per-event overhead, while leaving \texttt{yes\_no} and \texttt{score} prefixes untouched.
+
+The $q_\text{proj}$, $v_\text{proj}$ and $o_\text{proj}$ projections of layers 4--27 carry four LoRA experts~\cite{lora,loramoe} of rank 8 ($\alpha=16$). A linear router on the static question embedding $e_q$ picks the top-2 experts once per question before the call. To minimize kernel-launch overhead at streaming inference, our runtime (\texttt{TurboStreamingLiveJev}) applies four lossless optimizations at call reset:
+\begin{enumerate}
+\item \textbf{Fused QKV and Gate/Up projections:} concatenating $(q,k,v)$ and $(\text{gate},\text{up})$ weights across the 24 active layers reduces frozen Qwen3 linear launches from 168 to 96 per event.
+\item \textbf{Fused Q/V pre-folded LoRA:} pre-folding the top-2 routed experts per question into contiguous \texttt{bmm} matrices and sharing the $x\cdot A$ projection across $q_\text{proj}$ and $v_\text{proj}$ reduces LoRA \texttt{bmm} launches from 144 to 120.
+\item \textbf{Zero-copy GQA SDPA over \texttt{StaticRingKVCache}:} storing the question prefix plus $w_{\text{ev}}=24$ circular event slots~\cite{streamingllm} in fixed-shape buffers avoids KV copies and per-step reallocations; because rotary embeddings are applied prior to cache write, circular updates are permutation-invariant.
+\item \textbf{Static CUDA graphs (Event, Gate, and Head):} capturing separate static graphs for the 24-layer event step, the per-frame gate, and the prosody/decision heads eliminates host launch overhead on both active and idle frames (cutting idle latency $4.7\times$ on L4 from 2.22\,ms to 0.47\,ms).
+\end{enumerate}
+Verified against parallel \texttt{forward\_call} in IEEE FP32 (TF32 disabled, RTX A5000) over 42 wraparound events ($>w_{\text{ev}}=24$) with the option-aware choice prefix enabled, maximum absolute output difference is $2.68\times 10^{-6}$ ($\le 2.69\times 10^{-6}$) with early taps and $2.50\times 10^{-6}$ ($\le 2.51\times 10^{-6}$) without across all heads. On GPU, optional weight-only \texttt{int8wo} quantization (\texttt{torchao}) can be applied solely to the 96 frozen fused Qwen3 linears while keeping all trained parameters in high precision.
+
+\subsection{Causal prosody branch and decision heads}
+Separately, unmodified Qwen3-Embedding-0.6B embeds each question ($e_q$) and option ($e_k\in\mathbb{R}^{2048}$: option text plus ``question + option''). A linear layer probe on CREMA-D validation ($n{=}924$, 14 unseen actors) showed that Moshi's final normalization layer (``32'', 84.0\% 6-emotion AUC) degrades vocal-emotion separability compared to layer~25 (86.6\%) and early acoustic layers~8 and~12 (88.8\% combined). Accordingly, our \emph{causal prosody branch} (4.53M parameters, computed \emph{once per 80\,ms frame shared across all $R$ questions}) reads only z-scored Moshi layer~25 ($4096\to 256$ + LayerNorm, dropping ``32'' from prosody) plus an optional early acoustic projection of $x_t^{\text{early}}$ ($L08{+}L12$, $8192\to 256$ + LayerNorm, scaled by a learned $\alpha$ and trained with 25\% modality dropout).
+
+Each frame updates two causal summaries: a one-layer causal GRU ($256\to 256$) yielding $p_t^{\text{gru}}$ and a \texttt{caller\_active}-gated running $[\mathrm{mean},\max]$ accumulator driven by $w_t = \mathrm{clip}(p_t^{\text{call}}, 0, 1)$:
+{\small
+\begin{equation}\label{eq:pros_acc}
+\begin{aligned}
+\lambda_t &= 1 - 0.04\,w_t, \; s_t = \lambda_t s_{t-1} + w_t p_t^{\text{in}}, \; c_t = \lambda_t c_{t-1} + w_t, \\
+p_t^{\text{mean}} &= \frac{s_t}{\max(c_t, 10^{-4})}, \\
+p_t^{\text{max}} &= \begin{cases}
+\max(0.985\,p_{t-1}^{\text{max}},\, p_t^{\text{in}}), & w_t \ge 0.35,\\
+p_{t-1}^{\text{max}}, & \text{otherwise,}
+\end{cases}
+\end{aligned}
+\end{equation}}
+initializing $p_t^{\text{max}} = p_t^{\text{in}}$ on the first active frame. Silence ($w_t=0$) incurs zero decay to hold utterance prosody across trailing pauses, while active speech decays gently so multi-turn calls adapt to the current turn. The fused vector $[p_t^{\text{gru}}, p_t^{\text{mean}}, p_t^{\text{max}}]\in\mathbb{R}^{768}$ is projected ($768\to 256$, GELU + LayerNorm), FiLM-modulated by $e_q$~\cite{film} into $m_{t,q}$, and routed through three zero-initialized, question-gated pathways (initial gate bias $-1.0$):
+{\small
+\begin{equation}\label{eq:pros_res}
+\begin{aligned}
+h_t^{\text{eff}} &= h_t + \sigma(g_h(e_q))\,W_h m_{t,q}, \\
+\Delta\mathrm{yn}_{t,q} &= \sigma(g_{\mathrm{yn}}(e_q))\,W_{\mathrm{yn}} m_{t,q}, \\
+\Delta\mathrm{sc}_{t,q} &= \sigma(g_{\mathrm{sc}}(e_q))\,W_{\mathrm{sc}} m_{t,q},
+\end{aligned}
+\end{equation}}
+with $W_h m_{t,q}\in\mathbb{R}^{1024}$, $W_{\mathrm{yn}} m_{t,q}\in\mathbb{R}^2$, and $W_{\mathrm{sc}} m_{t,q}\in\mathbb{R}$.
+
+\paragraph{Drop-in \texttt{L25}-only ablation.} Toggling $x_t^{\text{early}}$ off across all 168 real-human test clips retains 84.2\% CREMA-D ($-0.1$\,pts) and 82.2\% RAVDESS ($-0.2$\,pts) 6-emotion AUC (76.1\% and 72.8\% BA), identical 0.0\%/0.0\% control FPs, and 99.5\%/100.0\% content AUC. Existing $[\text{L25},\text{L32}]$ Moshi pipelines therefore work cleanly as a drop-in without requiring extra early-layer hooks, while supplying $L08{+}L12$ adds $+$0.8--2.2\,pts on 0.5-cut emotion BA.
+
+\paragraph{Answer head.} Let $\bar{h}_t^{\text{eff}}=\mathrm{LN}(h_t^{\text{eff}})$, let $\hat{u}_t$ and $\hat{v}_k$ be the $\ell_2$-normalized residual-refined answer and option embeddings, and let $\tau\le 50$ be a learned logit scale. For yes/no and choice, option $k$'s logit is computed by cosine similarity (plus a linear term and $\Delta\mathrm{yn}_{t,q}$ on yes/no), while ordinal score uses CORAL~\cite{coral} cumulative logits for threshold $j\in\{0,\ldots,K{-}2\}$ (up to $K{=}16$ levels) with strictly increasing $e_q$-conditioned cuts $b_m(e_q)$:
+{\small
+\begin{equation}\label{eq:answer}
+\begin{aligned}
+z_{t,k} &= \tau\,\hat{u}_t^\top \hat{v}_k + \mathbb{I}[\text{yes/no}]\bigl(W_{\mathrm{yn}}^{\text{sem}}\bar{h}_t^{\text{eff}} + \Delta\mathrm{yn}_{t,q}\bigr)_k, \\
+\ell_{t,j}^{\text{sc}} &= \bigl(w_{\mathrm{sc}}^\top \bar{h}_t^{\text{eff}} + \Delta\mathrm{sc}_{t,q}\bigr) - c_j(e_q),
+\end{aligned}
+\end{equation}}
+where $c_j(e_q) = b_0(e_q) + \sum_{m=1}^{j}(\mathrm{softplus}(b_m(e_q)) + 0.05)$.
+
+\paragraph{\ready/\defer{} head.} Layer-normalized projections (256-dim) of unmodified $h_t$, current $x_t$ and $p_t$ are summed, FiLM-modulated by $e_q$~\cite{film}, passed through a one-layer causal GRU, FiLM-modulated again, and mapped to two logits cut at 0.5. Zero post-hoc turn-taking, hold, or speaking-mask rules are applied to the decision or \ready{} heads.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Trained parameters of the released checkpoint (\texttt{model\_delta.safetensors} also stores the frozen 8.39M post-alignment bridge anchor used only for training regularization). Moshi and Qwen3-Embedding-0.6B remain frozen.}
+\label{tab:params}
+\begin{tabular}{lr}
+\toprule
+Part & Parameters \\
+\midrule
+Event gate (fitted first, then fixed) & 16,386 \\
+Linear bridge & 8,389,632 \\
+LoRA experts & 6,291,456 \\
+Expert router & 4,100 \\
+Causal prosody branch (L25 + opt.\ L08/12) & 4,531,207 \\
+Answer head & 1,451,539 \\
+\ready/\defer{} head & 4,021,250 \\
+\midrule
+Total trained parameters & 24,705,570 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Training and evaluation corpora. CREMA-D, LibriSpeech and AMI-IHM use separate speaker IDs across splits; EMNS is a single-speaker corpus whose 444 train and 47 val clips have distinct utterance IDs. The agent re-test (173 calls) is strictly topic-, script-, wording-, and voice-disjoint from training, whereas synthetic agent train/val (1,780/106 calls; 493/566 shared val question strings, 4 shared voices) and caller train/val (3,190/283 clips; all 29 val templates in train, reused voices) are clip-disjoint. RAVDESS is strictly evaluation-only and never trained on; original real-human MINDS-14 and SLURP audio were never trained on, though the multi-accent caller TTS pool includes MINDS-14- and MASSIVE-derived synthetic texts (Section~\ref{sec:data}).}
+\label{tab:data}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Stream / Corpus & Split & Clips / calls & Rows & License / notes \\
+\midrule
+Agent (dictated Moshi) & train / val / re-test & 1,780 / 106 / 173 & 32,968 / 1,464 / 1,886 & Own synthetic + Kokoro (Apache-2.0) \\
+Caller local (synthetic) & train / val & 3,190 / 283 & 44,492 / 5,382 & Own synthetic + Kokoro (Apache-2.0) \\
+Multi-accent caller & train (non-emo) & 5,258 & 26,514 & Kyutai TTS (Unmute CC0 / Kyutai CC-BY-4.0); text overlap \\
+CREMA-D & train (64) / val (14) & 4,845 / 1,064 & dynamic & ODbL 1.0; 13 test actors \& DFA excl. \\
+CREMA-D TEST (unseen DFA) & test (12 actors) & 72 & 6 emo + score + con & Held-out real-human test \\
+EMNS (OpenSLR SLR136) & train / val & 444 / 47 & dynamic & Apache-2.0 (single-speaker; clip-disjoint) \\
+LibriSpeech (content) & train / val & 2,360 / 133 & dynamic & CC-BY-4.0 (1,690 clean + 670 other; 130 filt.\ val) \\
+LibriSpeech + AMI-IHM (align / QA) & train / val & 11,823 / 700 & 67,777 / 3,079 & CC-BY-4.0 audio; Qwen3-4B QA (Apache-2.0) \\
+\midrule
+RAVDESS (eval only) & cross-corpus test & 96 & 6 emo + score + con & CC-BY-NC-SA (strictly eval only) \\
+MINDS-14 & held-out audio test & 294 & 294 ch + 882 yn & CC-BY-4.0; real audio eval only; synth text overlap (Sec.~\ref{sec:data}) \\
+SLURP test & held-out audio test & 306 & 306 ch + 918 yn & CC-BY-NC-4.0 audio / CC-BY-4.0 text; real audio eval only; MASSIVE overlap \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering\footnotesize
+\caption{Agent side, yes/no questions, planned rows, raw 0.5 cut with zero post-hoc decision or \ready{} rules. The re-test is a second use of this call set (Section~\ref{sec:data}). Intervals are 95\% percentile intervals from 5,000 bootstrap resamples of whole calls.}
+\label{tab:agent}
+\begin{tabular}{lccc}
+\toprule
+ & Validation & Re-test & 95\% CI (re-test) \\
+ & 106 calls, 1,464 rows & 173 calls, 1,886 rows & \\
+\midrule
+\multicolumn{4}{l}{\emph{At the end of the agent's turn}}\\
+Balanced accuracy & 91.6\% & 90.6\% & 87.9--93.0 \\
+True-positive rate & 86.8\% & 85.7\% & 80.3--90.4 \\
+False-alarm rate & 3.5\% & 4.4\% & 3.1--6.0 \\
+Precision & 89.8\% (335/373) & 79.0\% (263/333) & 72.1--84.9 \\
+False alarms, hard negatives & 9.0\% (278 rows) & 8.4\% (647 rows) & 5.3--11.8 \\
+False alarms, cross-talk ``no'' rows & -- & 8.0\% (324 rows) & 4.1--12.4 \\
+\midrule
+\multicolumn{4}{l}{\emph{At the first \ready{} frame}}\\
+Balanced accuracy & 91.0\% & 90.4\% & 87.7--92.7 \\
+True-positive rate & 86.5\% & 86.3\% & 81.3--90.8 \\
+False-alarm rate & 4.5\% & 5.6\% & 4.0--7.3 \\
+Precision & 87.4\% (334/382) & 75.1\% (265/353) & 67.8--81.4 \\
+\midrule
+\multicolumn{4}{l}{\emph{Timing and stability}}\\
+First \ready{} after the settling word, median & 4 frames (0.32\,s) & 5 frames (0.40\,s) & -- \\
+\ready{} before the turn ends (correct ``yes'') & 95.2\% & 95.9\% & -- \\
+Too early (correct ``yes'') & 6.6\% & 6.4\% & 3.8--9.4 \\
+Flicker (rows) & 8.9\% (131/1,464) & 7.5\% (141/1,886) & -- \\
+False \ready{} during caller speech (question-frames; 13,618 active frames) & 0 & 1 of 135,070 & -- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering\footnotesize
+\caption{Caller customer-support side, validation only (283 clips, 5,382 rows). Compares unified two-speaker LiveJev against a dedicated single-speaker (caller-only) baseline. Matched columns apply the baseline's 3-frame hold + speaking mask for apples-to-apples comparison only; LiveJev uses zero post-hoc decision or \ready{} rules at inference.}
+\label{tab:caller}
+\begin{tabular}{lccc}
+\toprule
+ & LiveJev & LiveJev & Caller-only baseline \\
+ & (no rules) & (matched rules) & (matched rules) \\
+\midrule
+Accuracy at endpoint & 90.0\% & 90.0\% & 90.8\% \\
+Accuracy at first \ready & 74.9\% & 74.1\% & 75.6\% \\
+Commit rate & 86.4\% & 83.4\% & 86.4\% \\
+Premature first \ready & 23.5\% & 11.1\% & 27.8\% \\
+\ready{} while Moshi speaks (share of frames) & 0.048\% & 0.048\% & 0.05\% \\
+False ``yes'' on yes/no rows whose answer is ``no'' & 1.8\% & 1.0\% & 3.3\% \\
+False ``None of these'' (choice, first \ready; \texttt{fa\_none}) & 40.4\% (2.4\%) & 34.9\% (1.1\%) & 22.9\% \\
+Median first-\ready{} delay after endpoint (frames) & 13 & 15 & 18 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Training and speech-to-text bridge alignment}\label{sec:train}
+Table~\ref{tab:params} lists the 24.71M trained parameters. After fitting the 2-channel event gate and ridge bridge, jointly training the backbone and decision heads on agent, caller, and real-human emotion/content corpora, and calibrating the FiLM \ready/\defer{} branch on two-speaker duplex calls so caller cards stay \defer{} while Moshi speaks without post-hoc speaking-mask rules, we apply two targeted open-domain semantic upgrades with zero added parameters:
+
+\paragraph{Speech-to-text embedding alignment.} Freezing the event gate, expert router, prosody branch, answer head, and \ready/\defer{} head, we align the linear bridge $(W,b)$ and LoRA experts over length-bucketed batches ($B{=}128$, 6 epochs, 558 steps) against frozen Qwen3-Embedding-0.6B targets for the prefixed transcript ($y_{\text{pref}}$) and plain transcript ($y_{\text{plain}}$) on 11,823 CC-BY-4.0 real-human training utterances (3,823 LibriSpeech \texttt{train-clean-100}~\cite{librispeech} and 8,000 AMI-IHM~\cite{ami} meeting clips; 217,185 total Moshi events across the 12,523-clip train+val pool). Given $\ell_2$-normalized speech embeddings $U=[u_1,\ldots,u_B]^\top$ and target matrices $Y_{\text{pref}}, Y_{\text{plain}}$, we minimize
+{\small
+\begin{equation}\label{eq:align}
+\begin{aligned}
+\mathcal{L}_{\text{align}} &= \mathcal{L}_{\text{NCE}}(U, Y_{\text{pref}}) + \tfrac{1}{B}\!\sum_{i}\bigl(1 - u_i^\top y_{\text{pref},i}\bigr) \\
+&\; + \tfrac{0.3}{B}\!\sum_{i}\bigl(1 - u_i^\top y_{\text{plain},i}\bigr) + 0.5\,\mathrm{MSE}(U, Y_{\text{pref}}) \\
+&\; + \lambda_{\text{anc}}\mathcal{L}_{\text{anc}},
+\end{aligned}
+\end{equation}}
+where $\mathcal{L}_{\text{NCE}}$ is symmetric in-batch InfoNCE with learned scale $\tau_a\in[1,50]$, $\lambda_{\text{anc}}=0.005$, and $\mathcal{L}_{\text{anc}}=\mathrm{MSE}(W,W_0)+\mathrm{MSE}(b,b_0)$ anchors the bridge to its ridge initialization $(W_0,b_0)$. On held-out speech-to-text retrieval compared with the pre-alignment (unaligned) bridge, LibriSpeech \texttt{dev-clean} ($n{=}500$) increases from 43.2\% to \textbf{99.4\% R@1} (72.0\% $\to$ \textbf{100.0\% R@5}, mean cosine 0.338 $\to$ 0.834), and AMI-IHM validation ($n{=}200$) increases from 42.5\% to \textbf{95.0\% R@1} (71.0\% $\to$ \textbf{98.0\% R@5}, mean cosine 0.324 $\to$ 0.846).
+
+\paragraph{Joint decision fine-tuning with open-domain QA.} Re-anchoring $(W_0,b_0)$ to the aligned bridge and keeping the event gate and \ready/\defer{} head frozen to prevent timing drift, we jointly fine-tune the bridge, LoRA experts, expert router, prosody branch, and answer head for 4 epochs (3,600 optimization steps) combining Brier proper-scoring calibration (weight 0.20 on real-human emotion/content streams, 0.15 on open-domain QA), 25\% early-tap modality dropout, auxiliary alignment regularization (weight 0.20 every 4 steps, retaining \textbf{100.0\%} R@1/R@5 on a 250-clip LibriSpeech \texttt{dev-clean} subset), and the option-aware choice prefix across all existing streams plus 67,777 open-domain QA rows (46,864 yes/no and 20,913 multi-way choice with $K{=}3$--18 options, including 9,603 rows with $K\ge 10$) synthesized from the CC-BY-4.0 LibriSpeech and AMI-IHM transcripts using \texttt{Qwen/Qwen3-4B-Instruct-2507} (Apache-2.0).
+
+%=====================================================================
+\section{Data and Evaluation}\label{sec:data}
+Table~\ref{tab:data} lists all corpora. Agent turns are teacher-forced scripted lines spoken by Moshi, aligned offline with Whisper and supervised by offline text teachers. CREMA-D, LibriSpeech and AMI-IHM used separate speaker IDs across their training and validation splits. EMNS is a single-speaker corpus; its 444 training and 47 validation clips have distinct utterance IDs and share the same speaker. The LibriSpeech content stream contained 2,360 training (1,690 clean + 670 other) and 133 validation clips; of the 133 validation clips, 130 passed the content-word filter, yielding 260 scored content questions and 130 separate negative controls. The 173-call agent re-test is strictly topic-, script-, wording-, and voice-disjoint from training, whereas agent train/val (1,780/106 calls) are clip-disjoint but share 493 of 566 validation question strings and 4 synthetic voices; caller synthetic train/val (3,190/283 clips, Kokoro TTS) share zero clip IDs, but all 29 validation question templates appear in training and synthetic TTS voices are reused. The multi-accent synthetic caller pool (5,258 clips, 5,315 flat-TTS emotion rows removed) was synthesized with Kyutai TTS using Unmute CC0 voice donations and Kyutai CC-BY-4.0 voices (including Alba MacKenna, CC-BY-4.0), driven by source texts from public intent/dialogue corpora including MINDS-14 (CC-BY-4.0), Banking77, CLINC150, and MASSIVE (derived from SLURP). Voice/engine licenses do not cover those underlying source text corpora, and no blanket commercial clearance is claimed over them. Specifically, this caller TTS pool included 27 synthetic utterances derived from MINDS-14 text (4 exact transcript matches with the 294-clip MINDS-14 eval set) and MASSIVE-derived synthetic utterances (2 exact transcript matches with the 306-clip SLURP eval set). Real-human training streams use CREMA-D~\cite{cremad} (64 train actors, ODbL 1.0; strictly excluding all 13 test actors and all 468 test-sentence \texttt{DFA} clips), EMNS~\cite{emns} (Apache-2.0, expressive speech on neutral sentences), LibriSpeech~\cite{librispeech} (CC-BY-4.0), and AMI-IHM~\cite{ami} (CC-BY-4.0, 8,000 train / 200 val headset-microphone utterances). \textbf{RAVDESS}~\cite{ravdess} (96 clips, 16 actors, CC-BY-NC-SA) is strictly evaluation-only and never used in training. Original real-human \textbf{MINDS-14}~\cite{minds14} (294 clips, CC-BY-4.0) and \textbf{SLURP}~\cite{slurp} (306 test clips, CC-BY-NC-4.0 audio / CC-BY-4.0 text) recordings were never used in training, though synthetic text overlap in the caller TTS pool precludes strict dataset-level zero-shot claims.
+
+The 173-call agent set is a \emph{held-out re-test} (not a fresh blind test: earlier checkpoints were scored on these calls). The customer-support caller split is validation only. Both the 168-clip real-human emotion/content test set (72 CREMA-D clips from 12 unseen test actors on unseen sentence \texttt{DFA} plus 96 held-out RAVDESS clips from 16 actors) and the 600-clip non-emotion spoken-intent benchmark (294 MINDS-14 + 306 SLURP test) were never used for training or checkpoint selection, though earlier development iterations were evaluated on them.
+
+%=====================================================================
+\section{Results}\label{sec:results}
+Unless noted, all results use a single fixed 0.5 cut and zero post-hoc turn-taking, hold, or speaking-mask rules on the decision and \ready{} heads.
+
+\subsection{Agent and caller customer-support sides}
+Table~\ref{tab:agent} shows agent results. On the 173-call re-test, balanced accuracy is \textbf{90.6\%} at turn end (95\% CI 87.9--93.0\%, 85.7\% TPR, 4.4\% FA, 79.0\% precision) and \textbf{90.4\%} at first \ready{} (86.3\% TPR, 5.6\% FA, 75.1\% precision). First \ready{} arrives a median of 5 frames (0.40\,s) after the settling word, with 95.9\% of correct ``yes'' rows committing before turn end and only 1 false \ready{} across 135,070 caller-speech question-frames (spanning 13,618 distinct active frames).
+
+Table~\ref{tab:caller} shows caller validation results (5,382 rows). Raw endpoint accuracy is \textbf{90.0\%} (\texttt{yes\_no}: 96.9\%, \texttt{choice}: 88.9\%, \texttt{score}: 59.5\% exact / 89.3\% within $\pm 1$) and 74.9\% at first \ready{} (74.1\% under matched 3-frame hold), with only 0.048\% \ready{} while Moshi speaks (zero post-hoc rules) and 34.9\% matched / 40.4\% raw false ``None of these'' (false answer on true-None is 1.1\% matched / 2.4\% raw).
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Held-out real-human short-clip TEST (168 clips: 72 CREMA-D clips from 12 unseen test actors on unseen sentence \texttt{DFA} ``Don't forget a jacket'', plus 96 held-out cross-corpus RAVDESS clips from 16 actors ``Kids are talking by the door''), last held readout at clip end, fixed 0.5 cut.}
+\label{tab:realhuman}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcc}
+\toprule
+Metric & CREMA-D (72) & RAVDESS (96) \\
+\midrule
+Content AUC (jacket / door) & 99.5\% (93.6\% BA) & 100.0\% (97.9\% BA) \\
+Emotion 5-emo / 6-emo AUC & 82.2\% / 84.3\% & 83.0\% / 82.4\%$^\ddagger$ \\
+Emotion-vs-neutral AUC & 88.8\% & 88.8\%$^\ddagger$ \\
+6-emo yes/no BA (0.5 cut) & 78.3\% & 73.7\%$^\ddagger$ \\
+0--5 upset (Angry vs.\ Neutral) & 1.85 vs.\ 0.14 & 1.77 vs.\ 0.08 \\
+Controls (human / refund) & 0.0\% / 0.0\% & 0.0\% / 0.0\% \\
+\bottomrule
+\end{tabular}
+\smallskip
+\begin{minipage}{\columnwidth}\scriptsize
+$^\ddagger$At first \ready{} on RAVDESS: 83.2\% 6-emo AUC, 73.6\% BA, 89.3\% 5-vs-neutral. On short isolated clips, 77/432 CREMA-D and 34/576 RAVDESS emotion checks never cross \ready{} and use clip-end held readout.
+\end{minipage}
+\end{table}
+
+\subsection{Real-human content and vocal emotion}
+Table~\ref{tab:realhuman} reports results on the 168 held-out real-human test clips (last held readout at clip end). Speech-to-text alignment drives content checks to \textbf{99.5\% AUC} (93.6\% BA) on unseen CREMA-D ``jacket'' and \textbf{100.0\% AUC} (97.9\% BA) on held-out cross-corpus RAVDESS ``door''; held-out LibriSpeech validation reaches 96.4\% AUC / 92.7\% accuracy across 260 scored content questions and 0.0\% FP across 130 separate negative controls (from 130 content-filtered clips out of 133 captured validation clips). On vocal tone, 6-emotion AUC is \textbf{84.3\%} on unseen CREMA-D actors/sentence (82.2\% 5-emotion AUC, 88.8\% 5-vs-neutral AUC, 78.3\% BA at fixed 0.5 cut, 55.6\% 6-way top-1) and \textbf{82.4\%} on never-trained RAVDESS (83.0\% 5-emotion AUC, 88.8\% 5-vs-neutral AUC, 73.7\% BA, 50.0\% top-1; at \ready: 83.2\% AUC, 73.6\% BA, 89.3\% 5-vs-neutral, 53.7\% top-1). Unrelated support controls (\texttt{human} / \texttt{refund}) stay at \textbf{0.0\% / 0.0\%} false positives on \emph{both} corpora. The 0--5 CORAL upset score remains clean and monotonic on CREMA-D (ANG 1.85 $>$ DIS 1.12 $>$ FEA 0.84 $>$ SAD 0.66 $>$ HAP 0.26 $>$ NEU 0.14) and RAVDESS (ANG 1.77 $>$ DIS 1.24 $>$ FEA 0.77 $>$ HAP 0.24 $>$ SAD 0.20 $>$ NEU 0.08). On short isolated clips without dialogue context, 77/432 CREMA-D and 34/576 RAVDESS emotion checks remain \defer{} through clip end and fall back to the held end-of-clip readout.
+
+\begin{table*}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\caption{Head-to-head comparison against open Audio-Jev models and Apache-2.0 ASR+text decision pipelines (Laya, Vega-U~\cite{layavega2026}) on the exact 168 real-human clips (72 CREMA-D clips from 12 unseen test actors on sentence \texttt{DFA} plus 96 held-out RAVDESS clips from 16 actors). Competitor models run on NVIDIA L4 (\texttt{bf16}; \texttt{distil-whisper} in \texttt{fp16}); LiveJev reports \texttt{fp32} accuracy and standalone L4 \texttt{bf16} Turbo latency (pre-alignment checkpoint, identical architecture/graphs). All yes/no metrics use a fixed 0.5 cut; upset is the expected 0--5 score (Angry vs.\ Neutral). C = CREMA-D, R = RAVDESS, 5vN = 5-emotion vs.\ neutral AUC, Ctrl FP = unrelated negative controls (\texttt{human}/\texttt{refund}), Content = lexical AUC (\texttt{jacket}/\texttt{door}).}
+\label{tab:competitors}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+Model (Active Params, License) & Mode \& L4 Latency & C: 6-emo AUC/BA & R: 6-emo AUC/BA & R: 5vN & R: Ctrl FP\% & R: Upset 0--5 & Content AUC \\
+ & (median, \texttt{bf16}) & (\%) & (\%) & AUC (\%) & (hum / ref) & (ANG / NEU) & (jkt / door, \%) \\
+\midrule
+\textbf{LiveJev} (0.40B$^\dagger$, Apache-2.0) & \textbf{80\,ms stream: 7.04\,ms} (10Q) & \textbf{84.3 / 78.3} & \textbf{82.4 / 73.7} & 88.8 & \textbf{0.0 / 0.0} & \textbf{1.77 / 0.08} & \textbf{99.5 / 100.0} \\
+Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA) & 160\,ms stream: 731.8\,ms (11Q) & 49.1 / 49.0 & 49.9 / 50.6 & 39.9 & 53.1 / 47.9 & 3.88 / 4.18 & 32.0 / 64.1 \\
+\midrule
+Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA) & Complete clip: 1737.0\,ms (11Q) & 92.5 / 74.0 & 92.0 / 76.8 & 97.7 & 90.6 / 32.3 & 4.64 / 4.70 & 100.0 / 94.9 \\
+AudioJev (4.70B, Qwen Res.\ NC) & Complete clip: 564.5\,ms (11Q) & 81.1 / 58.3 & 78.2 / 57.6 & 91.4 & 0.0 / 0.0 & 1.37 / 0.24 & 100.0 / 100.0 \\
+DuplexJev-4B-Para (4.22B, CC-BY-NC) & Complete clip: 277.4\,ms (11Q) & 79.1$^*$ / 70.4$^*$ & 82.3 / 68.2 & 88.9 & 0.0 / 0.0 & 4.92 / 1.00 & 100.0 / 100.0 \\
+\midrule
+Laya (0.59B, Apache-2.0)$^\S$ & ASR+text: 120.2\,ms (11Q) & 55.7 / 50.0 & 49.3 / 50.0 & 48.1 & 0.0 / 0.0 & 1.59 / 1.59 & 100.0 / 100.0 \\
+Vega-U 0.8B (0.93B, Apache-2.0)$^\S$ & \texttt{decide\_audio}: 180.0\,ms (11Q) & 50.0 / 50.0 & 49.0 / 50.0 & 48.8 & 0.0 / 0.0 & 1.22 / 1.22 & 100.0 / 100.0 \\
+Vega-U 4B (4.39B, Apache-2.0)$^\S$ & \texttt{decide\_audio}: 558.3\,ms (11Q) & 50.0 / 50.0 & 48.9 / 50.0 & 48.8 & 0.0 / 0.0 & 1.61 / 1.61 & 100.0 / 100.0 \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{minipage}{\textwidth}\scriptsize
+$^\dagger$LiveJev activates 402.2M params per streaming event (377.5M frozen Qwen3 layers 4--27 + 24.71M trained delta; 620.5M loaded in total, including the 155.3M token embedding table and 62.9M layers 0--3 used only at call setup) on Moshi states with zero external audio encoder; 7.04\,ms is standalone L4 Turbo \texttt{bf16} active-event median for $Q{=}10$ (idle 0.47\,ms, amortized 1.65\,ms; \texttt{int8wo}: 6.04\,ms active / 1.49\,ms amortized, excluding Moshi). At first \ready{} on RAVDESS, LiveJev reaches 83.2\% AUC / 73.6\% BA / 89.3\% 5vN. Competitor L4 medians measure 11Q per clip/chunk (1Q medians: Qwen-stream 66.2\,ms, Qwen-clip 158.2\,ms, AudioJev 62.1\,ms, DuplexJev 65.5\,ms, Laya E2E 102.2\,ms / text 14.4\,ms, Vega-U 0.8B E2E 77.9\,ms / text 28.6\,ms, Vega-U 4B E2E 99.8\,ms / text 54.7\,ms).
+$^*$Provenance caveats: \texttt{adventists-ai/DuplexJev-4B-Para} includes CREMA-D in training (RAVDESS held out); \texttt{shlv/AudioJev} SFT excludes emotion corpora (Qwen2.5-Omni-3B base undisclosed); \texttt{FunAudioLLM/Qwen-Audio-3.1-Jev-Tiny} does not exhaustively list its base SFT mix and its \texttt{<decide\_streaming>} mode was trained only on VAD/SNR; LiveJev uses disjoint CREMA-D actors/sentence \texttt{DFA} and held-out RAVDESS.
+$^\S$Apache-2.0 ASR+text pipelines~\cite{layavega2026}: \texttt{vegaml 0.20.8} \texttt{decide\_audio()} runs \texttt{distil-whisper/distil-small.en} (166M, MIT; 168/168 non-empty transcripts, 100\% lexical recall) into \texttt{Qwen3.5-0.8B}/\texttt{4B} (\texttt{nandakishorm/vega-U}); \texttt{Laya} (\texttt{convaiinnovations/laya} \texttt{0.6.0}, 421M) runs on the identical transcripts (31.8\,ms text-only 11Q; 120.2\,ms E2E). Latency caveat: default \texttt{pip install "vegaml[audio]"} runs \texttt{Qwen3.5} without optional \texttt{causal-conv1d}/\texttt{flash-linear-attention} kernels. Vega-U abstains 100\% on 0--5 upset \texttt{SCORE} yet 0.0\% on all 6 binary emotion checks (predicting \texttt{False} everywhere). CREMA-D controls (\texttt{hum}/\texttt{ref}) and 0--5 upset (ANG/NEU): LiveJev 0.0\%/0.0\%, 1.85/0.14; Qwen-clip 90.3\%/34.7\%, 4.40/4.77; Qwen-stream 30.6\%/37.5\%, 3.95/4.29; AudioJev 0.0\%/0.0\%, 1.83/0.08; DuplexJev 0.0\%/0.0\%, 5.00/0.79; Laya 0.0\%/0.0\%, 1.53/1.50; Vega-U 0.8B 0.0\%/0.0\%, 2.51/2.76; Vega-U 4B 0.0\%/0.0\%, 2.33/2.57.
+\end{minipage}
+\end{table*}
+
+\subsection{Head-to-head on 168 real-human emotion and word clips}\label{sec:competitors}
+Table~\ref{tab:competitors} compares LiveJev directly against three open Audio-Jev models and three Apache-2.0 ASR+text System-1 decision pipelines (Laya and Vega-U 0.8B/4B~\cite{layavega2026}) on the identical 168 real-human clips (11 questions: 6 emotion yes/no, 2 unrelated support controls, 2 content checks, and 0--5 upset score) on the same NVIDIA L4 GPU (competitor models in \texttt{bf16}, \texttt{distil-whisper} in \texttt{fp16}, and LiveJev accuracy in \texttt{fp32}; standalone L4 \texttt{bf16}/\texttt{int8wo} latency is reported separately in Table~\ref{tab:speed}). LiveJev (0.40B active / 24.71M delta, 80\,ms streaming, Apache-2.0) \textbf{matches or exceeds both 4.22B offline DuplexJev-4B-Para and 4.70B offline AudioJev on 6-emotion AUC and 0.5-cut balanced accuracy across both corpora}: 84.3\%/78.3\% on CREMA-D (vs.\ 79.1\%/70.4\% DuplexJev and 81.1\%/58.3\% AudioJev) and 82.4\%/73.7\% on held-out RAVDESS (vs.\ 82.3\%/68.2\% DuplexJev and 78.2\%/57.6\% AudioJev), while matching their 0.0\%/0.0\% control FP rate and reaching \textbf{99.5\%/100.0\%} ``jacket''/``door'' AUC. Four key contrasts hold:
+(1)~\textbf{ASR+text pipelines lose vocal prosody:} Laya and Vega-U~\cite{layavega2026} score 100.0\%/100.0\% on spoken words and 0.0\%/0.0\% on controls, but transcribing through \texttt{distil-whisper/distil-small.en} strips vocal tone, collapsing all three to 50.0\% BA (48.9--55.7\% AUC) and flat upset scores;
+(2)~\textbf{Streaming mode comparison:} in the tested 160\,ms \texttt{<decide\_streaming>} mode (which its paper describes as trained for VAD/SNR), Qwen-Audio-3.1-Jev-Tiny achieved 49.1\% 6-emotion AUC on CREMA-D and 49.9\% on RAVDESS at 731.8\,ms per chunk, whereas LiveJev streams every 80\,ms at 7.04\,ms active (\texttt{bf16}) / 6.04\,ms (\texttt{int8wo}) standalone on L4 (pre-alignment checkpoint);
+(3)~\textbf{0.5-threshold behavior:} in offline mode, Qwen-Audio-3.1-Jev-Tiny achieved higher raw ranking AUC on both datasets (92.5\% CREMA-D, 92.0\% RAVDESS), while at the 0.5 threshold it returned 90.6\% false positives on the RAVDESS human-representative control (90.3\% on CREMA-D), inverted 0--5 upset scores (neutral 4.77/4.70 $>$ angry 4.40/4.64), and lower CREMA-D 0.5-cut BA than LiveJev (74.0\% vs.\ 78.3\%); and
+(4)~\textbf{Deployment scope and license:} LiveJev requires no external ASR or audio encoder, monitors both speakers in full duplex with learned \ready/\defer{} gating, and is the only Apache-2.0 model in Table~\ref{tab:competitors} that handles both streaming and vocal prosody.
+
+\begin{table*}[t]
+\centering\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\caption{600-clip non-emotion spoken-intent benchmark on NVIDIA L4 (\texttt{bf16}): 294 MINDS-14 banking-intent clips~\cite{minds14} (14-way Choice, chance 7.1\%; 882 Noul yes/no rows) and 306 SLURP test smart-assistant commands~\cite{slurp} (18-way Choice, chance 5.6\%; 918 Noul rows). Noul BA uses a fixed 0.5 cut; Hard AUC evaluates positive vs.\ semantically close hard-negative rows only. All models receive identical clips, shuffled option lists, and question wording; 95\% clip-bootstrap CIs ($n{=}2{,}000$) are in the text.}
+\label{tab:nonemo}
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+ & & \multicolumn{4}{c}{\textbf{MINDS-14} (294 clips, 14 intents)} & \multicolumn{4}{c}{\textbf{SLURP test} (306 clips, 18 scenarios)} & \\
+\cmidrule(lr){3-6}\cmidrule(lr){7-10}
+Model (Params, License) & 4Q L4 Lat. & Choice & Noul & Noul & Hard & Choice & Noul & Noul & Hard & Contamination / \\
+ & (med, ms) & Acc (\%) & BA (\%) & AUC (\%) & AUC (\%) & Acc (\%) & BA (\%) & AUC (\%) & AUC (\%) & Exposure \\
+\midrule
+\textbf{LiveJev} (0.40B$^\dagger$, Apache-2.0) & 73.3$^\dagger$ & \textbf{77.9} & \textbf{86.1} & \textbf{93.1} & \textbf{90.7} & \textbf{34.3} & \textbf{61.0}$^\ddagger$ & \textbf{73.8}$^\ddagger$ & \textbf{72.1} & Synth text overlap$^\P$ \\
+\quad \emph{w/o option-aware prefix (ablation)} & 54.7$^\dagger$ & 66.3 & 86.1 & 93.1 & 90.7 & 24.8 & 61.0 & 73.8 & 72.1 & Synth text overlap$^\P$ \\
+\midrule
+Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA) & 1713.9 & 42.5 & 51.1 & 80.6 & 77.5 & 32.0 & 54.9 & 67.4 & 61.0 & Unverified \\
+Laya (0.59B, Apache-2.0)$^\S$ & 124.4 & 93.2 & 89.9 & 95.6 & 93.4 & 56.2 & 65.8 & 83.2 & 77.7 & Possibly in-train \\
+Vega-U 0.8B (0.93B, Apache-2.0)$^\S$ & 124.6 & 87.1 & 88.0 & 95.6 & 93.7 & 45.8 & 68.3 & 79.0 & 76.7 & Possibly in-train \\
+Vega-U 4B (4.39B, Apache-2.0)$^\S$ & 297.5 & 95.9 & 89.3 & 96.9 & 95.8 & 44.4 & 71.9 & 84.9 & 79.1 & Possibly in-train \\
+DuplexJev-4B-Para (4.22B, CC-BY-NC) & 154.4 & 95.9 & 89.5 & 96.1 & 94.5 & 69.9 & 76.6 & 84.8 & 79.6 & Not listed \\
+AudioJev (4.70B, Qwen Res.\ NC) & 224.4 & 98.3 & 89.1 & 98.1 & 97.0 & 80.7$^*$ & 84.0$^*$ & 92.8$^*$ & 89.1$^*$ & Zero-shot / SLURP$^*$ \\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{minipage}{\textwidth}\scriptsize
+$^\dagger$LiveJev offline clip-batch latency measures full-clip \texttt{forward\_call} over 4Q (73.3\,ms; $+$295.3\,ms amortized Moshi extraction) and is distinct from standalone streaming per-80\,ms latency (7.04\,ms active / 1.65\,ms amortized, Table~\ref{tab:speed}).
+$^\ddagger$LiveJev hold readout at clip end. At first \ready{} during the 1.2\,s post-utterance hold (15 appended silent frames starting at utterance end, which cannot establish pre-utterance-end detection): MINDS-14 reaches 77.5\% Choice (99.7\% coverage), 85.4\% Noul BA / 92.5\% AUC (94.2\% coverage); SLURP reaches 33.6\% Choice (37.9\% coverage; 116/306, 39 correct vs.\ 105/306 at final hold), \textbf{65.0\%} Noul BA / \textbf{78.3\%} AUC (29.2\% coverage).
+$^\P$Original real-human MINDS-14 and SLURP recordings were never trained on, but 27 MINDS-14-derived and MASSIVE-derived synthetic texts appeared in the multi-accent caller TTS pool, with 4 MINDS-14 and 2 SLURP exact transcript matches; excluding them yields 77.6\% (225/290) and 34.2\% Choice accuracy (sensitivity checks do not establish strict dataset-level zero-shot transfer).
+$^\S$ASR+text pipelines use \texttt{distil-whisper/distil-small.en} (WER 22.4\% on MINDS-14, 29.3\% on SLURP; 0 empty transcripts; Laya text-only 4Q is 30.4\,ms). Laya/Vega-U training mixes are not exhaustively enumerated (Banking77/MASSIVE/CLINC benchmarks).
+$^*$AudioJev's SFT mix includes SLURP official-train audio (in-domain trained; test recordings unseen) while excluding MINDS-14~\cite{audiojev2026}. DuplexJev-4B-Para uses single-token letter log-probs (A--N/A--R).
+\end{minipage}
+\end{table*}
+
+\subsection{Non-emotion spoken-intent benchmark (600 clips)}\label{sec:nonemo}
+To test non-emotional spoken language understanding against both ASR+text pipelines and 4B offline audio models, we evaluate all seven systems under a pre-registered protocol on 600 real-human English clips: 294 \textbf{MINDS-14} banking prompts~\cite{minds14} (pooled across \texttt{en-US/GB/AU}, 21 per intent across 14 classes) and 306 \textbf{SLURP} official test commands~\cite{slurp} (17 per scenario across 18 smart-assistant scenarios, mixing headset and far-field microphones; \texttt{distil-whisper/distil-small.en} WER is 22.4\% on MINDS-14 and 29.3\% on SLURP). Each clip is scored on four identical questions: one shuffled 14-way or 18-way \texttt{choice} question plus three \texttt{noul} (yes/no) checks (1 positive, 1 semantically close hard negative such as \emph{freeze} vs.\ \emph{card issues}, and 1 random negative). Ordinal \texttt{score} is skipped because no public non-emotional ordinal spoken ground truth exists.
+
+Table~\ref{tab:nonemo} reports the full results. Four findings stand out:
+\begin{enumerate}
+\item \textbf{Option-aware choice prefix delivers large, clean gains:} on identical weights and clips, conditioning Qwen3's static prefix on the candidate option list improves 14-way MINDS-14 choice by \textbf{$+$11.6\,pts} (66.3\% $\to$ \textbf{77.9\%}, paired 95\% CI $[+6.8, +16.7]$) and 18-way SLURP choice by \textbf{$+$9.5\,pts} (24.8\% $\to$ \textbf{34.3\%}, CI $[+4.6, +14.7]$), with zero change on yes/no.
+\item \textbf{Banking intent on held-out MINDS-14 audio:} LiveJev achieves \textbf{77.9\%} Choice (229/294, CI 73.1--82.7\%), \textbf{86.1\%} Noul BA (CI 83.7--88.6\%), \textbf{93.1\%} Noul AUC (CI 91.1--94.9\%), and \textbf{90.7\%} hard-negative AUC (CI 88.1--93.1\%), beating sub-1B 0.93B Qwen-Audio-3.1-Jev-Tiny across every metric (42.5\% / 51.1\% / 80.6\% / 77.5\%) and sitting within \textbf{3.8\,pts} on Noul of Apache-2.0 Laya (89.9\% BA) and 4.39B Vega-U 4B (96.9\% AUC). Excluding the 4 exact MINDS-14 transcript matches from the multi-accent caller TTS pool yields 225/290 (\textbf{77.6\%}); excluding the 2 exact SLURP matches yields \textbf{34.2\%} (vs.\ 105/306, 34.3\% full). These sensitivity checks do not establish strict dataset-level zero-shot transfer; original real-human MINDS-14 and SLURP recordings were never trained on.
+\item \textbf{Gap on 14/18-way Choice and SLURP commands:} on 14-way MINDS-14 Choice, LiveJev (77.9\%) trails ASR+text pipelines (87.1--95.9\%) and 4B offline audio models (95.9--98.3\%) by 9.2--20.4\,pts. On SLURP's 18 short home-assistant scenarios (2--5\,s clips, 29.3\% ASR WER), LiveJev (34.3\% Choice, CI 29.1--39.9\%; 61.0\% Noul BA, CI 58.4--63.5\%; 73.8\% Noul AUC, CI 69.9--77.1\%; rising to \textbf{65.0\%} BA / \textbf{78.3\%} AUC on first-\ready{} covered clips) outperforms 0.93B Qwen-Audio-3.1-Jev-Tiny (32.0\% / 54.9\% / 67.4\%) across all metrics, yet trails Laya (56.2\% Choice / 65.8\% BA / 83.2\% AUC), Vega-U 0.8B/4B (44.4--45.8\% Choice / 68.3--71.9\% BA / 79.0--84.9\% AUC), DuplexJev-4B-Para (69.9\% / 76.6\% / 84.8\%), and SLURP-trained AudioJev (80.7\% / 84.0\% / 92.8\%).
+\item \textbf{Clear operating-regime trade-off:} if an application only needs offline complete-clip multi-way routing over 14--18 non-emotional text-like intents, an ASR+text cascade (Laya/Vega-U) or 4B offline audio model is more accurate today. LiveJev's advantage is when a full-duplex Moshi agent needs \emph{sub-10\,ms streaming dual-speaker monitoring} covering spoken commitments, banking/support intents, \emph{and} vocal prosody simultaneously without an external ASR pipeline.
+\end{enumerate}
+
+\subsection{Standalone speed, scaling, and quantization}\label{sec:speed}
+\begin{table}[t]
+\centering\scriptsize
+\caption{Standalone streaming speed at best-performing precision per hardware platform (excluding Moshi; 402.2M active / 24.71M trained params).$^\dagger$ NVIDIA L4 (\texttt{TurboStreamingLiveJev}, 18\% event rate) reports host-NumPy median event (p95), idle, and amortized ms per 80\,ms frame; GPU-resident amortized ms is 0.09--0.14\,ms lower. Apple M4 Pro ($Q{=}10$) reports \texttt{mlx\_fp16} on the 100-frame benchmark (13\% events); Harbor Bank (724 frames, 57.9\,s) finishes in 2.10\,s with 0 combined READY+YES flips.}
+\label{tab:speed}
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Hardware / Engine & $Q$ & Event (p95) & Idle & Amort. \\
+\midrule
+NVIDIA L4, Baseline \texttt{bf16} & 10 & 8.38 (8.72)\,ms & 2.22\,ms & 3.33\,ms \\
+\textbf{NVIDIA L4, Turbo \texttt{bf16}} & 10 & \textbf{7.04 (7.15)\,ms} & \textbf{0.47\,ms} & \textbf{1.65\,ms} \\
+\textbf{NVIDIA L4, Turbo \texttt{int8wo}} & 10 & \textbf{6.04 (6.12)\,ms} & \textbf{0.49\,ms} & \textbf{1.49\,ms} \\
+\midrule
+NVIDIA L4, Turbo \texttt{bf16} / \texttt{int8wo} & 20 & 7.73 / 6.88\,ms & 0.47 / 0.50\,ms & 1.78 / 1.65\,ms \\
+NVIDIA L4, Turbo \texttt{bf16} / \texttt{int8wo} & 40 & 9.08 / 8.34\,ms & 0.52 / 0.55\,ms & 2.06 / 1.95\,ms \\
+\midrule
+\textbf{Apple M4 Pro, \texttt{mlx\_fp16}} & 10 & \textbf{10.80 (12.73)\,ms} & \textbf{0.73\,ms} & \textbf{2.16\,ms} \\
+\bottomrule
+\end{tabular}
+\smallskip
+\begin{minipage}{\columnwidth}\scriptsize
+$^\dagger$Both NVIDIA L4 (static CUDA graphs in \texttt{bf16}/\texttt{int8wo}) and Apple M4 Pro (MLX \texttt{fp16}) benchmarks were measured on the pre-alignment checkpoint with identical architecture and tensor shapes; option-aware choice prefixes are prefilled once at call reset.
+\end{minipage}
+\end{table}
+
+Table~\ref{tab:speed} summarizes standalone streaming latency and multi-question scaling for the 402.2M-active (24.71M-trained) architecture at the best-performing precision on each hardware platform, measured on the pre-alignment (earlier) checkpoint with identical architecture and tensor shapes (static CUDA graphs on NVIDIA L4; MLX \texttt{fp16} on Apple M4 Pro). On an NVIDIA L4 GPU, fusing QKV/GateUp projections, fusing Q/V LoRA, and capturing static CUDA graphs cuts $Q{=}10$ idle latency $4.7\times$ (2.22\,ms $\to$ \textbf{0.47\,ms}) and active latency to \textbf{7.04\,ms} (\texttt{bf16}, 1.65\,ms amortized host / 1.55\,ms GPU-resident, $\sim$48--52 concurrent calls per L4 excluding Moshi) with zero extra dependencies. Opt-in \texttt{torchao} weight-only \texttt{int8wo} quantization on the 96 frozen fused Qwen3 linears reaches \textbf{6.04\,ms} active / \textbf{1.49\,ms} amortized (1.38\,ms GPU-resident, $\sim$54--58 concurrent calls excluding Moshi) at $Q{=}10$ and saves 227\,MB VRAM at $Q{=}40$ (8.34\,ms active, 1.95\,ms amortized). In a quantization ablation on the pre-alignment checkpoint with identical frozen Qwen3 backbone (L4 latency; 168-clip accuracy on Apple Silicon MPS \texttt{bf16}), \texttt{int8wo} stayed within 0.4--0.7\,pts on BA ($+$0.2--0.3\,pts 6-emotion AUC, 0.0\% control FP), whereas \texttt{int4wo} (2.74\,ms active) degraded lexical content AUC by $-8.6$\,pts and CREMA-D emotion BA by $-1.9$\,pts and weight-only \texttt{fp8} (27.18\,ms) ran $3.9\times$ slower than \texttt{bf16}; both were rejected.
+
+On Apple Silicon (M4 Pro laptop, $Q{=}10$), our MLX \texttt{fp16} engine runs active event frames in \textbf{10.80\,ms} (0.73\,ms idle, 2.16\,ms amortized) and replays the saved hidden states of the 57.9\,s (724-frame, 20\% event) Harbor Bank call in \textbf{2.10\,s} (27.6$\times$ real time for saved-state replay, excluding Moshi extraction; 11.10\,ms active / 0.67\,ms idle) with zero combined READY+YES flips across 7,240 cells.
+
+%=====================================================================
+\section{Limitations}\label{sec:limits}
+LiveJev is a research prototype and must not make safety-critical, medical, legal, financial or contractual decisions without human oversight.
+\begin{itemize}
+\item \textbf{Many-way non-emotion spoken intent gap and synthetic text overlap.} On held-out real-human 14-way MINDS-14 choice (77.9\%; 77.6\% excluding 4 exact matches) and 18-scenario far-field/headset SLURP commands (34.3\% choice, 34.2\% excluding 2 exact matches / 61.0\% Noul BA / 73.8\% AUC), LiveJev trails 4B offline audio models and Apache-2.0 ASR+text pipelines (Laya/Vega-U) even with the option-aware choice prefix (Table~\ref{tab:nonemo}). Because the multi-accent caller TTS pool contained 27 MINDS-14-derived and MASSIVE-derived synthetic texts, neither corpus establishes strict dataset-level zero-shot transfer. On short isolated SLURP commands without dialogue context, only 37.9\% of choice (116/306, 39 correct vs.\ 105/306 at final hold) and 29.2\% of Noul checks cross \ready{} during the 1.2\,s post-utterance hold (measured starting at utterance end, so pre-utterance-end detection is not established).
+\item \textbf{Evaluation splits.} Customer-support caller metrics are validation only (all 29 val templates occur in training, zero shared clip IDs); agent train/val share 493 of 566 val question strings and 4 synthetic voices; and the 173-call agent set is a held-out re-test with 307 positive rows.
+\item \textbf{Dictated agent turns.} While real human voices are trained and tested on short clips, agent turns remain teacher-forced scripted Moshi speech; free-running multi-minute spontaneous dialogue and heavy barge-ins are untested.
+\item \textbf{Remaining calibration and \ready{} timing weak spots.} Caller first-\ready{} accuracy is 74.9\% with 23.5\% premature first \ready{} (11.1\% under 3-frame hold). In a preliminary check on 52 of 283 synthetic validation clips, a 0.64\,s caller-silence trigger built on LiveJev's own caller-activity gate performed comparably to the learned \ready{} signal on caller questions; a full comparison, including noisy and spontaneous human speech, remains future work. On the agent side, \ready{} precedes the end of the turn for 95.9\% of correct ``yes'' rows, which a silence trigger cannot do. Caller choice false ``None of these'' is 40.4\% raw (34.9\% matched; \texttt{fa\_none} 2.4\% / 1.1\%); exact score level accuracy is 59.5\% (89.3\% within $\pm 1$); and on short isolated emotion clips without dialogue context, 77/432 CREMA-D and 34/576 RAVDESS checks never cross \ready{} and rely on the clip-end held readout.
+\item \textbf{Caller re-arm \& runtime.} Caller cards can re-arm in the quiet gap after Moshi finishes speaking and should be read per caller turn. Standalone Turbo L4 and M4 Pro speeds exclude Moshi itself; co-resident latency beside live Moshi and autoregressive ASR+LLM prompting cascades (beyond Laya and Vega-U in Tables~\ref{tab:competitors} and~\ref{tab:nonemo}) remain to be benchmarked.
+\end{itemize}
+
+%=====================================================================
+\section{Conclusion}
+LiveJev answers typed yes/no, choice and ordinal score questions about both speakers from frozen Moshi hidden states, with 24.71M trained parameters (402.2M active per streaming event and 620.5M loaded in total with frozen Qwen3-Embedding-0.6B, excluding host Moshi 7B), a fixed 0.5 cut, no external ASR and no transcript decoding at run time. It reaches 90.6\% agent re-test balanced accuracy (only 1 false \ready{} across 135,070 caller-speech question-frames), 90.0\% caller validation endpoint accuracy (74.9\% at first \ready), and 84.3\%/82.4\% 6-emotion AUC with 0.0\% control false positives and 99.5\%/100.0\% lexical AUC on 168 held-out real-human clips, matching or exceeding the 4.2B and 4.7B offline Audio-Jev baselines on vocal emotion. On held-out real-human MINDS-14 audio (with synthetic text overlap in the caller TTS pool) it reaches 77.9\% 14-way choice (77.6\% excluding 4 exact matches) and 86.1\% yes/no balanced accuracy, but it still trails 4B offline models and ASR+text pipelines on many-way non-emotion choice and on SLURP commands (34.3\% full / 34.2\% excluding 2 exact matches). With ten concurrent questions on the pre-alignment checkpoint, median active-event latency excluding Moshi was 7.04\,ms on NVIDIA L4 using CUDA graphs in BF16 (6.04\,ms with INT8 weight-only quantization) and 10.80\,ms on Apple M4 Pro using MLX in FP16.
+
+\par\smallskip\begingroup\footnotesize\setlength{\parskip}{1pt}\noindent\textbf{Funding.} This research received no external funding.
+\par\noindent\textbf{Conflicts of Interest.} The author declares no conflicts of interest.
+\par\noindent\textbf{Ethics Statement.} This study uses only publicly available datasets and offline synthetic speech; no new human-subject recruitment or intervention was performed, so institutional ethical approval and participant consent were not required.
+\par\noindent\textbf{Data and Code Availability.} Publicly released artifacts under Apache-2.0 at \url{https://github.com/aj470/LiveJev} and \url{https://huggingface.co/aj4700/LiveJev} are the inference code, trained model delta weights (\texttt{model\_delta.safetensors}), feature normalizer, model configuration, a captured example call, and aggregate evaluation JSONs. Raw third-party real-human audio corpora (CREMA-D, EMNS, LibriSpeech, AMI-IHM, RAVDESS, MINDS-14, SLURP; available from their original sources under the licenses in Table~\ref{tab:data}) and synthetic training audio/QA shards (including Kyutai TTS caller clips driven by public intent texts such as MINDS-14, Banking77, CLINC150, and MASSIVE) are restricted and not redistributed. Demo video audio (ElevenLabs narration/SFX and CREMA-D test excerpts under ODbL 1.0 / DbCL 1.0) is separate from the Apache-2.0 code and weights license.
+\par\noindent\textbf{AI Usage Disclosure.} Generative AI tools were used to assist with software development, experiment orchestration, and language editing of this manuscript. Kokoro TTS, Kyutai TTS, and \texttt{Qwen/Qwen3-4B-Instruct-2507} were used offline to generate synthetic training audio and question-answer pairs (Section~\ref{sec:data}). AI tools are not listed as authors. The author reviewed all code, experiments, results, and text, and takes full responsibility for the content of this work.\par\endgroup
+
+\begin{thebibliography}{99}\scriptsize\raggedright\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+\bibitem{jevblog} TypeSafe. Introducing System One models and Jev. \url{https://typesafe.ai/blog/introducing-system-one-models-and-jev}, Sep.\ 2026.
+\bibitem{jevdocs} TypeSafe. Jev documentation. \url{https://docs.typesafe.ai}, accessed Oct.\ 2026.
+\bibitem{openaidecisions} OpenAI. Decisions API reference. \url{https://platform.openai.com/docs/api-reference/decisions}, 2026.
+\bibitem{duplexjev} J. Jin, Z. Ma, M. Yin, J. Chen, H. Song, Z. Pang, X. Zhang. Batched speech decisions without decoding: Single-token supervision lets a frozen LLM hear beyond the transcript. arXiv:2610.02638, 2026.
+\bibitem{qwenaudiojev2026} D. Chen et al. Qwen-Audio-Jev: A unified interface for audio decisions. arXiv:2610.21614, Oct.\ 2026.
+\bibitem{audiojev2026} S. Lv, Z. Li, Z. Cao, J. Zhang, Y. Li, M. Xi, J. Yin. AudioJev: Direct audio decisions with order-calibrated probabilities. arXiv:2610.01293, Oct.\ 2026.
+\bibitem{layavega2026} N. M., A. M. From Laya to Vega: Open non-autoregressive decision models with calibrated probabilities. \emph{Preprints}, 2026110781, Nov.\ 2026 (doi:10.20944/preprints202611.0781.v1).
+\bibitem{rastogi2026smallheads} R. Rastogi, E. Saravia. Small heads, strong decisions: A controlled study of typed-decision models. arXiv:2611.15592, Nov.\ 2026.
+\bibitem{deusser2026jevbench} T. Deu{\ss}er, R. Ramamurthy, L. Sparrenberg, R. Sifa. Evaluating and benchmarking the System One model Jev. arXiv:2609.37647, Sep.\ 2026.
+\bibitem{humeaudio} Hume AI. Introducing the Audio Decision API. \url{https://www.hume.ai/blog/introducing-hume-audio-decision-api}, Nov.\ 2026.
+\bibitem{neudecide} Neuphonic. NeuDecide: On-device speech-to-tool decision model. \url{https://huggingface.co/neuphonic/neudecide}, 2026.
+\bibitem{patchscopes} A. Ghandeharioun, A. Caciularu, A. Pearce, L. Dixon, M. Geva. Patchscopes: A unifying framework for inspecting hidden representations of language models. In \emph{ICML}, 2024 (arXiv:2401.06102).
+\bibitem{latentqa} A. Pan, L. Chen, J. Steinhardt. LatentQA: Teaching LLMs to decode activations into natural language. In \emph{ICLR}, 2026 (arXiv:2412.08686).
+\bibitem{activationoracles} A. Karvonen, J. Chua, C. Dumas, K. Fraser-Taliente, S. Kantamneni, J. Minder, E. Ong, A. Sen Sharma, D. Wen, O. Evans, S. Marks. Activation Oracles: Training and evaluating LLMs as general-purpose activation explainers. arXiv:2512.15674, 2025.
+\bibitem{platonic} M. Huh, B. Cheung, T. Wang, P. Isola. The Platonic representation hypothesis. In \emph{ICML}, 2024 (arXiv:2405.07987).
+\bibitem{platoskey} V. Cheng, J. Liu, M. Yau, C. R\'e. Plato's Key: Cross-model factual recall via orthogonal Procrustes rotation. Stanford Hazy Research blog, 2026.
+\bibitem{moshi} A. D\'efossez, L. Mazar\'e, M. Orsini, A. Royer, P. P\'erez, H. J\'egou, E. Grave, N. Zeghidour. Moshi: a speech-text foundation model for real-time dialogue. arXiv:2410.00037, 2024.
+\bibitem{fdb} G.-T. Lin, J. Lian, T. Li, Q. Wang, G. Anumanchipalli, A. H. Liu, H.-y. Lee. Full-Duplex-Bench: A benchmark to evaluate full-duplex spoken dialogue models on turn-taking capabilities. arXiv:2503.04721, 2025.
+\bibitem{superb} S. Yang et al. SUPERB: Speech processing universal performance benchmark. In \emph{Interspeech}, 2021 (arXiv:2105.01051).
+\bibitem{bridge} H. Zhang, J. Deng, Z. Yang, Y. Chen, Z. J, Y. Zhang. Known in latent, lost in decoding: The representation--execution gap in full-duplex speech. arXiv:2612.07578, Dec.\ 2026.
+\bibitem{kuli} P. Kuli. Steering follows geometry, not labels: Emotion directions in a full-duplex speech model. arXiv:2610.08887, Oct.\ 2026.
+\bibitem{kuzmin} N. Kuzmin, T. Zhong, J. Deng, Y. Zhu, T. Tsoi, T. Cao, S. Lui, K. A. Lee, E. S. Chng. Privacy-preserving end-to-end full-duplex speech dialogue models. arXiv:2603.08179, Mar.\ 2026.
+\bibitem{duplexjail} J. Roh, D. Chandran, A. Houmansadr, A. Fanelli. DuplexJail: Spoken interruption attacks on full-duplex speech models. arXiv:2609.09420, Sep.\ 2026.
+\bibitem{chiba2025} Y. Chiba, R. Higashinaka. Incorporating dialogue state tracking into Japanese full-duplex task-oriented spoken dialogue model. In \emph{Findings of IJCNLP-AACL}, pp.\ 829--836, 2025.
+\bibitem{stopearly} H. Shu, X. Li, P. Xue. Stop early, spend less: Hidden-state probes as a practical recipe for streaming moderation of LLM outputs. arXiv:2606.10487, Jun.\ 2026.
+\bibitem{sentguard} J. Yu, X. Wang, Y. Wang, J. Li, Y. Teng, X. Ma, Y. Wang. SentGuard: Sentence-level streaming guardrails for large language models. arXiv:2606.02041, Jun.\ 2026.
+\bibitem{qwen3emb} Y. Zhang et al. Qwen3 Embedding: Advancing text embedding and reranking through foundation models. arXiv:2506.05176, 2025.
+\bibitem{film} E. Perez, F. Strub, H. de Vries, V. Dumoulin, A. Courville. FiLM: Visual reasoning with a general conditioning layer. In \emph{AAAI}, 2018 (arXiv:1709.07871).
+\bibitem{lora} E. J. Hu et al. LoRA: Low-rank adaptation of large language models. In \emph{ICLR}, 2022.
+\bibitem{loramoe} S. Dou et al. LoRAMoE: Revolutionizing mixture of experts for maintaining world knowledge in language model alignment. arXiv:2312.09979, 2023.
+\bibitem{streamingllm} G. Xiao, Y. Tian, B. Chen, S. Han, M. Lewis. Efficient streaming language models with attention sinks. In \emph{ICLR}, 2024 (arXiv:2309.17453).
+\bibitem{coral} W. Cao, V. Mirjalili, S. Raschka. Rank consistent ordinal regression for neural networks. \emph{Pattern Recognition Letters}, 140:325--331, 2020.
+\bibitem{cremad} H. Cao et al. CREMA-D: Crowd-sourced emotional multimodal actors dataset. \emph{IEEE Trans.\ Affective Computing}, 5(4):377--390, 2014 (ODbL 1.0).
+\bibitem{emns} N. Kari, X. Yang, J. Zhang. EMNS /Imz/ Corpus: An emotive single-speaker dataset for narrative storytelling in games, television and graphic novels. OpenSLR SLR136, 2023 (Apache-2.0).
+\bibitem{librispeech} V. Panayotov, G. Chen, D. Povey, S. Khudanpur. LibriSpeech: an ASR corpus based on public domain audio books. In \emph{ICASSP}, 2015 (CC-BY-4.0).
+\bibitem{ami} J. Carletta et al. The AMI Meeting Corpus: A pre-announcement. In \emph{MLMI}, LNCS 3869, pp.\ 28--39, 2005 (CC-BY-4.0).
+\bibitem{ravdess} S. R. Livingstone, F. A. Russo. The Ryerson Audio-Visual Database of Emotional Speech and Song (RAVDESS). \emph{PLoS ONE}, 13(5), 2018 (CC-BY-NC-SA, evaluation only).
+\bibitem{minds14} D. Gerz et al. Multilingual and cross-lingual intent detection from spoken data. In \emph{EMNLP}, pp.\ 7468--7475, 2021 (CC-BY-4.0; real audio evaluation only, synthetic text overlap).
+\bibitem{slurp} E. Bastianelli, A. Vanzo, P. Swietojanski, V. Rieser. SLURP: A spoken language understanding resource package. In \emph{EMNLP}, pp.\ 7252--7262, 2020 (CC-BY-NC-4.0 audio / CC-BY-4.0 text; real audio evaluation only, MASSIVE text overlap).
+\end{thebibliography}
+\end{document}

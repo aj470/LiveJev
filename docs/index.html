@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LiveJev: Typed Decisions About Both Speakers from the Hidden States of a Full-Duplex Speech Model</title>
+<meta name="description" content="LiveJev is a streaming decision model (24.71M trained / 402.2M active params, excl. Moshi 7B) with speech-to-text bridge alignment and option-aware choice prefixes that answers typed yes/no, choice, and score questions about both the caller and the agent, including vocal tone, directly from Moshi 7B hidden states in 7.04 ms bf16 / 6.04 ms int8wo on a standalone L4 GPU and 10.80 ms via MLX on Apple M4 Pro." />
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f8fafc;
+    --surface-2: #f1f5f9;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --subtle: #64748b;
+    --accent: #059669;
+    --accent-soft: #ecfdf5;
+    --accent-border: #a7f3d0;
+    --amber: #b45309;
+    --amber-soft: #fffbeb;
+    --amber-border: #fde68a;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.68;
+    font-size: 16.5px;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+  .narrow { max-width: 820px; margin: 0 auto; }
+
+  /* Top subtle bar */
+  nav {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(255,255,255,.90); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    max-width: 960px; margin: 0 auto; padding: 12px 24px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .nav-brand {
+    display: flex; align-items: center; gap: 9px;
+    font-weight: 800; font-size: 16px; color: var(--text); letter-spacing: -.3px;
+  }
+  .nav-dot { width: 10px; height: 10px; border-radius: 50%; background: #10b981; box-shadow: 0 0 10px rgba(16,185,129,.6); }
+  .nav-links { display: flex; gap: 20px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .nav-links a { color: var(--muted); }
+  .nav-links a:hover { color: var(--text); text-decoration: none; }
+  @media (max-width: 640px) { .nav-links { display: none; } }
+
+  /* Hero */
+  header.hero { padding: 64px 0 42px; text-align: center; }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 14px; border-radius: 999px;
+    background: var(--accent-soft); border: 1px solid var(--accent-border);
+    color: var(--accent); font-size: 12.5px; font-weight: 700; letter-spacing: .5px;
+    text-transform: uppercase; margin-bottom: 20px;
+  }
+  h1 {
+    font-family: Georgia, "Times New Roman", "Source Serif 4", serif;
+    font-size: clamp(32px, 4.4vw, 48px);
+    font-weight: 700; line-height: 1.15; letter-spacing: -.6px;
+    color: var(--text); max-width: 860px; margin: 0 auto 18px;
+  }
+  .authors { font-size: 18px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+  .affil { font-size: 14.5px; color: var(--subtle); margin-bottom: 26px; }
+
+  .btn-row {
+    display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px;
+  }
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 15px; border-radius: 999px; font-size: 14px; font-weight: 700;
+    border: 1.5px solid #cbd5e1; background: #fff; color: var(--text);
+    transition: transform .1s, border-color .15s, background .15s;
+  }
+  .btn:hover { text-decoration: none; border-color: var(--text); transform: translateY(-1px); }
+  .btn.primary { background: #0f172a; border-color: #0f172a; color: #fff; }
+  .btn.primary:hover { background: #1e293b; }
+  .btn.emerald { background: var(--accent-soft); border-color: var(--accent-border); color: #047857; }
+  .btn.emerald:hover { background: #d1fae5; }
+  .btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+
+  .non-affil {
+    font-size: 13px; color: var(--subtle); max-width: 680px; margin: 0 auto;
+  }
+
+  /* Teaser video */
+  .teaser { margin: 18px 0 54px; }
+  .media-frame {
+    border-radius: 18px; overflow: hidden;
+    background: #070a10; border: 1px solid #1e293b;
+    box-shadow: 0 24px 60px rgba(15,23,42,.14);
+  }
+  .media-frame video, .media-frame img { width: 100%; display: block; }
+  .caption {
+    margin-top: 14px; font-size: 14.5px; color: var(--muted); text-align: center; line-height: 1.55;
+  }
+  .caption b { color: var(--text); }
+  .more-demos {
+    display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; font-size: 13.5px; font-weight: 600;
+  }
+
+  /* Highlight metric strip */
+  .metric-strip {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 0 0 54px;
+  }
+  @media (max-width: 760px) { .metric-strip { grid-template-columns: repeat(2, 1fr); } }
+  .mcard {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px 16px; text-align: center;
+  }
+  .mcard .v { font-size: 26px; font-weight: 900; letter-spacing: -.8px; color: var(--text); line-height: 1.1; }
+  .mcard .v.g { color: var(--accent); }
+  .mcard .l { font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 6px; }
+  .mcard .s { font-size: 11.5px; color: var(--subtle); margin-top: 3px; }
+
+  /* Sections */
+  section { padding: 44px 0; border-top: 1px solid var(--border); }
+  section h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 30px; font-weight: 700; letter-spacing: -.4px;
+    color: var(--text); margin-bottom: 18px; text-align: center;
+  }
+  section h3 {
+    font-size: 19px; font-weight: 800; color: var(--text); margin: 28px 0 10px;
+  }
+  p { margin-bottom: 15px; color: #1e293b; }
+
+  /* 3-Step Mechanism Cards */
+  .three-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 24px;
+  }
+  @media (max-width: 780px) { .three-grid { grid-template-columns: 1fr; } }
+  .step-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 22px 20px;
+  }
+  .step-num {
+    display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .8px;
+    text-transform: uppercase; color: var(--accent); background: var(--accent-soft);
+    border: 1px solid var(--accent-border); padding: 3px 10px; border-radius: 999px; margin-bottom: 12px;
+  }
+  .step-card h4 { font-size: 17.5px; font-weight: 800; margin-bottom: 8px; color: var(--text); }
+  .step-card p { font-size: 14.5px; color: var(--muted); margin-bottom: 0; line-height: 1.55; }
+
+  /* Contrast box: Old Cascade vs LiveJev */
+  .contrast {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 24px 0 8px;
+  }
+  @media (max-width: 720px) { .contrast { grid-template-columns: 1fr; } }
+  .cbox { border-radius: 14px; padding: 18px 20px; font-size: 14.5px; }
+  .cbox.old { background: #fef2f2; border: 1px solid #fecaca; }
+  .cbox.new { background: var(--accent-soft); border: 1px solid var(--accent-border); }
+  .cbox strong { display: block; font-size: 13px; letter-spacing: .8px; text-transform: uppercase; margin-bottom: 6px; }
+  .cbox.old strong { color: #b91c1c; }
+  .cbox.new strong { color: #047857; }
+  .cbox code { font-family: "SF Mono", Menlo, monospace; font-size: 13px; word-break: break-word; }
+
+  /* Architecture Figure */
+  .fig-box {
+    background: #fff; border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px; box-shadow: 0 8px 26px rgba(15,23,42,.05);
+  }
+  .fig-box img { width: 100%; display: block; border-radius: 8px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 16px 0 18px; border: 1px solid var(--border); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; background: #fff; }
+  table.compact { font-size: 13px; }
+  table.compact th, table.compact td { padding: 9px 10px; }
+  th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--surface); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: none; }
+  tr.hl td { background: #f8fafc; font-weight: 700; }
+  tr.sub td { color: var(--muted); font-style: italic; background: #fcfcfd; }
+
+  /* Callout / Disclosure */
+  .callout {
+    background: var(--amber-soft); border: 1px solid var(--amber-border);
+    border-radius: 14px; padding: 16px 20px; font-size: 14.5px; color: #78350f; margin: 18px 0;
+  }
+  .callout b { color: #78350f; }
+  .limits-list { padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: #334155; }
+  .limits-list li b { color: var(--text); }
+
+  /* Code & BibTeX */
+  pre {
+    background: var(--code-bg); color: var(--code-text);
+    border-radius: 14px; padding: 18px 20px; overflow-x: auto;
+    font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13.5px; line-height: 1.55;
+    position: relative; margin: 14px 0;
+  }
+  .bib-wrap { position: relative; }
+  .copy-btn {
+    position: absolute; top: 12px; right: 12px;
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  }
+  .copy-btn:hover { background: #334155; }
+
+  footer {
+    border-top: 1px solid var(--border); padding: 34px 0 48px;
+    text-align: center; font-size: 13.5px; color: var(--subtle);
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-inner">
+    <a href="#" class="nav-brand" style="text-decoration:none"><span class="nav-dot"></span>LiveJev</a>
+    <div class="nav-links">
+      <a href="#abstract">Abstract</a>
+      <a href="#method">Method</a>
+      <a href="#results">Results</a>
+      <a href="#nonemo">Non-Emotion</a>
+      <a href="#limitations">Limitations</a>
+      <a href="#quickstart">Quickstart</a>
+      <a href="#bibtex">Cite</a>
+    </div>
+  </div>
+</nav>
+
+<div class="container">
+  <header class="hero">
+    <div class="kicker">Technical Report · Open Weights (Apache-2.0)</div>
+    <h1>LiveJev: Typed Decisions About Both Speakers from the Hidden States of a Full-Duplex Speech Model</h1>
+    <div class="authors">Ayush Joshi</div>
+    <div class="affil">Independent Research · December 2026</div>
+
+    <div class="btn-row">
+      <a class="btn primary" href="LiveJev.pdf">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Technical Report (PDF)
+      </a>
+      <a class="btn" href="https://github.com/aj470/LiveJev">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.95c-3.2.69-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.9 10.9 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.7 5.38-5.27 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+        Code (GitHub)
+      </a>
+      <a class="btn" href="https://huggingface.co/aj4700/LiveJev">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+        Weights (Hugging Face)
+      </a>
+      <a class="btn emerald" href="#quickstart">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Try Local Web App
+      </a>
+      <a class="btn" href="#bibtex">BibTeX</a>
+    </div>
+
+    <p class="non-affil">
+      LiveJev is an independent research project inspired by typed decision interfaces and is not affiliated with or endorsed by TypeSafe AI.
+    </p>
+  </header>
+
+  <div class="teaser">
+    <div class="media-frame">
+      <video controls playsinline preload="metadata" poster="assets/LiveJev_thumbnail.jpg">
+        <source src="assets/LiveJev_Launch_Reel.mp4" type="video/mp4" />
+      </video>
+    </div>
+    <p class="caption">
+      <b>LiveJev flags an agent's refund promise mid-sentence</b>, hears the same words said calm and angry as different tones, answers questions about a damaged delivery and an internet outage, and takes a brand-new typed question in the local app, all read directly from Moshi 7B hidden states. Zero ASR, zero spoken text tokens, zero hand-coded speaking rules (single fixed <code>0.5</code> cut).
+      <br />Call clips are recordings of the model's own outputs on scripted demo calls with fictional brands; the on-screen rule and follow-up actions are app behavior drawn around those outputs. Summary figures in the reel refer to scripted calls (<code>90.6%</code> agent turn-end BA on the 173-call re-test, <code>90.0%</code> caller validation endpoint accuracy, and <code>74.9%</code> caller first-READY accuracy); <code>7.04 ms</code> is standalone median active-event latency for 10 questions on NVIDIA L4 in <code>bf16</code> excluding Moshi on the pre-alignment checkpoint. The tone clips are real recordings of an unseen CREMA-D test speaker (ODbL 1.0); demo video audio (paid non-beta ElevenLabs narration/SFX and CREMA-D excerpts) is separate from the Apache-2.0 code and weights license.
+    </p>
+    <div class="more-demos">
+      <a href="assets/LiveJev_Emotion_Demo.mp4">Same Words, Different Tone (16 s)</a>
+      <a href="assets/LiveJev_demo.gif">Animated GIF Preview</a>
+    </div>
+  </div>
+
+  <div class="metric-strip">
+    <div class="mcard">
+      <div class="v g">90.6%</div>
+      <div class="l">Agent Re-Test BA</div>
+      <div class="s">173 calls · 4.4% FA · 1/135K leaks</div>
+    </div>
+    <div class="mcard">
+      <div class="v g">84.3 / 82.4%</div>
+      <div class="l">Real-Human Emotion AUC</div>
+      <div class="s">CREMA-D / RAVDESS · 99.5/100% words</div>
+    </div>
+    <div class="mcard">
+      <div class="v">77.9 / 93.1%</div>
+      <div class="l">MINDS-14 Choice / AUC</div>
+      <div class="s">Held-out audio (+11.6 opt-prefix)</div>
+    </div>
+    <div class="mcard">
+      <div class="v g">7.04 / 6.04 ms</div>
+      <div class="l">10-Card L4 Active Frame</div>
+      <div class="s">L4 CUDA bf16/int8wo · M4 MLX fp16</div>
+    </div>
+  </div>
+
+  <section id="abstract">
+    <div class="narrow">
+      <h2>Abstract</h2>
+      <p>
+        Real-time voice-agent applications rely on structured signals while a conversation is still in progress: routing user intent, tracking vocal tone and escalation cues, and enforcing live guardrails over the AI speaker. A cascaded STT, LLM and TTS stack has transcripts, but only after transcription lag and without vocal tone. A native full-duplex model like <b>Moshi 7B</b> has no caller transcript stage: it processes the caller's speech and its own inside one causal stream at <code>12.5 Hz</code> (<code>80 ms</code> frames), so obtaining structured signals usually requires a separate ASR and text model.
+      </p>
+      <p>
+        We present <b>LiveJev</b>, a single symmetrical streaming model with <code>24.71M</code> trained parameters (<code>402.2M</code> active per streaming event, <code>620.5M</code> loaded in total with frozen Qwen3-Embedding-0.6B, excluding host Moshi 7B) that answers plain-English <code>yes_no</code>, <code>choice</code>, and ordinal <code>score</code> questions about either speaker, capturing spoken words, intents, commitments, and vocal prosody, directly from frozen Moshi hidden states (block <code>25</code> and final normalized output <code>"32"</code>, plus an optional early acoustic tap <code>L08+L12</code>), combining contrastive <b>speech-to-text bridge alignment</b> (<code>99.4%</code> LibriSpeech / <code>95.0%</code> AMI held-out R@1) and an <b>option-aware choice prefix</b> with a per-frame <code>READY / DEFER</code> signal at one fixed <code>0.5</code> cut and zero hand-coded rules.
+      </p>
+
+      <div class="contrast">
+        <div class="cbox old">
+          <strong>Usual Transcript Route</strong>
+          <code>Audio → ASR → Text → 2nd Model</code><br/>
+          Adds transcription latency and strips vocal prosody (Results #4 &amp; #5 compare Apache-2.0 ASR+text pipelines Laya &amp; Vega-U alongside open Audio-Jev models across 768 real-human clips).
+        </div>
+        <div class="cbox new">
+          <strong>LiveJev (State-Only, Both Speakers)</strong>
+          <code>Moshi States → Sparse Gate → Aligned Bridge → Turbo Qwen3 (Opt-Aware) + 3-Path Prosody → READY + Answer</code><br/>
+          Reads Moshi's internal stream directly every 80 ms, wakes Qwen only on speech events (~16–20%), and monitors Caller + Agent in one batch.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="method">
+    <h2>How LiveJev Works</h2>
+    <div class="fig-box">
+      <img src="livejev_architecture.png" alt="LiveJev architecture diagram" />
+      <p class="caption" style="margin-bottom:0">
+        <b>LiveJev architecture.</b> Grey modules are frozen; blue modules are trained (<code>24,705,570</code> parameters total, including the speech-to-text aligned <code>PlatonicBridge</code> and <code>4.53M</code> 3-pathway causal <code>ProsodyBranch</code>). Black paths run on every <code>80 ms</code> frame; red paths run only on event frames (~16–20%) over a zero-allocation <code>StaticRingKVCache</code> with option-aware choice prefixes, fused QKV/GateUp, and dual static CUDA graphs.
+        <a href="livejev_architecture.svg">SVG</a> · <a href="livejev_architecture.pdf">PDF</a>
+      </p>
+    </div>
+
+    <div class="three-grid">
+      <div class="step-card">
+        <span class="step-num">1 · Aligned Bridge + Opt-Aware</span>
+        <h4>S2T Alignment &amp; Turbo Qwen3</h4>
+        <p>
+          Contrastive InfoNCE + cosine distillation aligns the <code>8192 → 1024</code> bridge into frozen <code>Qwen3-Embedding-0.6B</code> (<code>99.4%</code> LibriSpeech / <code>95.0%</code> AMI R@1). For <code>choice</code> (<code>K &gt; 2</code>), candidate options are prefilled once into the static KV prefix (<code>+11.6</code> pts MINDS-14, <code>+9.5</code> pts SLURP) with fused QKV/GateUp and dual CUDA graphs (<code>7.04 ms</code> bf16 / <code>6.04 ms</code> int8wo on L4).
+        </p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">2 · Causal ProsodyBranch</span>
+        <h4>L25 + [mean, max] + 3 Paths</h4>
+        <p>
+          Reads Moshi <code>L25</code> (dropping <code>L32</code>) + optional early <code>L08+L12</code> once per frame through a causal <code>GRU(256)</code> + <code>caller_active</code>-gated running <code>[mean, max]</code> accumulator → FiLM(<code>e_q</code>) → 3 zero-init gated pathways (<code>Δh_pros</code>, <code>Δyn</code>, <code>Δscore</code>). <code>L25</code>-only drop-in retains <code>84.2%</code> / <code>82.2%</code> 6-emotion AUC within <code>0.1–0.2</code> pts.
+        </p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">3 · Zero-Rule Timing</span>
+        <h4>Trained FiLM READY GRU</h4>
+        <p>
+          A <code>16K</code>-param sparse gate triggers Qwen3 on ~16–20% event frames while a trained causal <code>256</code>-d FiLM GRU (held fixed during final alignment/fine-tuning) emits per-question <code>READY / DEFER</code> every <code>80 ms</code> with zero hand-coded rules (<code>0.47 ms</code> idle L4 GPU; <code>0.73 ms</code> idle M4 Pro MLX).
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>Verified Results &amp; Latency</h2>
+    <div class="narrow">
+      <p>
+        All metrics use the released checkpoint at a single raw <code>0.5</code> cut with zero hand rules unless explicitly labeled as matched rules. Full tables, confidence intervals, and ablations are in <a href="LiveJev.pdf">LiveJev.pdf</a>.
+      </p>
+
+      <h3>1. Agent Side (<code>yes_no</code>, Planned Rows)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Metric</th><th class="num">Validation (106 calls)</th><th class="num">Re-Test (173 calls)</th><th class="num">95% Call Bootstrap CI (Re-Test)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="hl"><td>Balanced Accuracy @ Turn End</td><td class="num">91.6%</td><td class="num">90.6%</td><td class="num">87.9–93.0%</td></tr>
+            <tr><td>Balanced Accuracy @ First READY</td><td class="num">91.0%</td><td class="num">90.4%</td><td class="num">87.7–92.7%</td></tr>
+            <tr><td>True-Positive Rate (end / first READY)</td><td class="num">86.8% / 86.5%</td><td class="num">85.7% / 86.3%</td><td class="num">80.3–90.4% / 81.3–90.8%</td></tr>
+            <tr><td>False-Alarm Rate (end / first READY)</td><td class="num">3.5% / 4.5%</td><td class="num">4.4% / 5.6%</td><td class="num">3.1–6.0% / 4.0–7.3%</td></tr>
+            <tr><td>Precision @ Turn End / First READY</td><td class="num">89.8% / 87.4%</td><td class="num">79.0% / 75.1%</td><td class="num">72.1–84.9% / 67.8–81.4%</td></tr>
+            <tr><td>Hard Negatives / Cross-Talk FA</td><td class="num">9.0% / -</td><td class="num">8.4% / 8.0%</td><td class="num">5.3–11.8% / 4.1–12.4%</td></tr>
+            <tr><td>Median First READY After Settling Word</td><td class="num">4 frames (0.32 s)</td><td class="num">5 frames (0.40 s)</td><td class="num">-</td></tr>
+            <tr><td>READY Before the Turn Ends (correct "yes")</td><td class="num">95.2%</td><td class="num">95.9%</td><td class="num">-</td></tr>
+            <tr><td>Caller-Speech Question-Frames Marked READY (13,618 active frames)</td><td class="num">0</td><td class="num">1 of 135,070 (0.0007%)</td><td class="num">-</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <b>Split &amp; re-test disclosure:</b> The 173-call agent set (<code>1,886</code> planned rows: <code>307</code> yes / <code>1,579</code> no; <code>48</code> cross-talk calls) is strictly topic-, script-, wording-, and voice-disjoint from training, but is a <b>held-out re-test</b> rather than a fresh blind test: earlier checkpoints were scored on the same calls and informed later design choices. Separately, agent train/val (<code>1,780 / 106</code> calls) are clip-disjoint but share <code>493</code> of <code>566</code> validation question strings and <code>4</code> synthetic voices.
+      </div>
+
+      <h3>2. Caller Customer-Support Side (Validation Only: 283 Clips, 5,382 Rows)</h3>
+      <p style="font-size:14.5px;color:var(--muted)">
+        Caller synthetic train/val (<code>3,190 / 283</code> clips) share zero clip IDs, but all <code>29</code> validation question templates occur in training and synthetic TTS voices are reused (validation only; no held-out caller support test set).
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Metric</th><th class="num">LiveJev (0 rules)</th><th class="num">LiveJev (matched)</th><th class="num">Caller-Only Baseline (matched)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="hl"><td>Accuracy @ Endpoint</td><td class="num">90.0%</td><td class="num">90.0%</td><td class="num">90.8%</td></tr>
+            <tr><td>Accuracy @ First READY</td><td class="num">74.9%</td><td class="num">74.1%</td><td class="num">75.6%</td></tr>
+            <tr><td>READY While Moshi Speaks</td><td class="num">0.048%</td><td class="num">0.048%</td><td class="num">0.05% (with rule)</td></tr>
+            <tr><td>False "None of these" (choice, 275 rows)</td><td class="num">40.4% (fa 2.4%)</td><td class="num">34.9% (fa 1.1%)</td><td class="num">22.9%</td></tr>
+            <tr><td>By Type (raw @ endpoint)</td><td colspan="3" class="num"><code>yes_no</code> 96.9% · <code>choice</code> 88.9% · <code>score</code> 59.5% exact (89.3% ±1)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>3. Real-Human Short-Clip Content &amp; Vocal Emotion (Held-Out TEST: 168 Clips)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Held-Out Real-Human TEST Check (fixed 0.5 cut)</th><th class="num">CREMA-D (72 clips, 12 unseen actors &amp; DFA)</th><th class="num">RAVDESS (96 clips, 16 actors, strictly eval-only)</th></tr>
+          </thead>
+          <tbody>
+            <tr class="hl"><td>Content Check AUC ("jacket" / "door")</td><td class="num">99.5% (93.6% BA)</td><td class="num">100.0% (97.9% BA)</td></tr>
+            <tr class="hl"><td>Vocal Emotion 5-emo / 6-emo AUC</td><td class="num">82.2% / 84.3%</td><td class="num">83.0% / 82.4% (83.2% rdy)</td></tr>
+            <tr><td>Emotion-vs-Neutral AUC</td><td class="num">88.8%</td><td class="num">88.8% (89.3% rdy)</td></tr>
+            <tr><td>6-Emotion Yes/No BA (0.5 cut) / 6-way Top-1</td><td class="num">78.3% / 55.6%</td><td class="num">73.7% (73.6% rdy) / 50.0%</td></tr>
+            <tr><td>0–5 CORAL Upset Score (Angry vs. Neutral)</td><td class="num">1.85 vs. 0.14 (monotonic all 6)</td><td class="num">1.77 vs. 0.08 (22× sep.)</td></tr>
+            <tr><td>False "yes" Unrelated Controls (human / refund)</td><td class="num">0.0% / 0.0%</td><td class="num">0.0% / 0.0%</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14.5px;color:var(--muted)">
+        Held-out real-human <b>LibriSpeech</b> validation (<code>133</code> speaker-disjoint clips; <code>130</code> content-filtered yielding <code>260</code> scored content questions and <code>130</code> separate negative controls): <b>96.4%</b> content AUC / <b>92.7%</b> accuracy (<code>0.0%</code> support-negative FP). Held-out speech-to-text bridge retrieval: <b>LibriSpeech dev-clean</b> (<code>n=500</code>) <code>R@1 43.2% → 99.4%</code> (<code>100.0%</code> R@5; <code>100.0%</code> retained post-fine-tuning on <code>n=250</code>) and <b>AMI-IHM val</b> (<code>n=200</code>) <code>R@1 42.5% → 95.0%</code> (<code>98.0%</code> R@5). <code>L25</code>-only drop-in retains <code>84.2%</code> / <code>82.2%</code> 6-emotion AUC within <code>0.1–0.2</code> pts. On short isolated emotion clips, <code>77/432</code> CREMA-D and <code>34/576</code> RAVDESS checks never cross <code>READY</code> and use the held clip-end readout.
+      </p>
+
+      <h3>4. Head-to-Head Comparison: 168 Real-Human Emotion &amp; Word Clips (Same NVIDIA L4 GPU)</h3>
+      <p style="font-size:14.5px;color:var(--muted)">
+        Evaluated on the identical 168 real-human clips (72 CREMA-D clips from 12 unseen test actors on sentence <code>DFA</code> plus 96 held-out RAVDESS clips from 16 actors; 11 questions), fixed <code>0.5</code> cut (competitors on NVIDIA L4 <code>bf16</code> / <code>distil-whisper</code> <code>fp16</code>; LiveJev <code>fp32</code> accuracy + standalone L4 <code>bf16</code> Turbo latency measured on the pre-alignment checkpoint with identical architecture and static CUDA graphs; <a href="https://github.com/aj470/LiveJev/blob/main/eval/RESULT_COMPETITOR_REALHUMAN_168.json">RESULT_COMPETITOR_REALHUMAN_168.json</a>).
+      </p>
+      <div class="table-wrap">
+        <table class="compact">
+          <thead>
+            <tr>
+              <th>Model (Active, License)</th>
+              <th>Mode &amp; L4 Lat.</th>
+              <th class="num">CREMA&#8209;D AUC/BA</th>
+              <th class="num">RAVDESS AUC/BA</th>
+              <th class="num">R: 5vN AUC</th>
+              <th class="num">R: Ctrl FP (hum/ref)</th>
+              <th class="num">R: Upset (ANG/NEU)</th>
+              <th class="num">Content (jkt/door)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hl">
+              <td>LiveJev (0.40B*, Apache-2.0)</td>
+              <td>80 ms stream: 7.04 ms (10Q)</td>
+              <td class="num">84.3 / 78.3%</td>
+              <td class="num">82.4 / 73.7%</td>
+              <td class="num">88.8%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">1.77 / 0.08</td>
+              <td class="num">99.5 / 100.0%</td>
+            </tr>
+            <tr>
+              <td>Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA)</td>
+              <td>160 ms stream: 731.8 ms (11Q)</td>
+              <td class="num">49.1 / 49.0%</td>
+              <td class="num">49.9 / 50.6%</td>
+              <td class="num">39.9%</td>
+              <td class="num">53.1 / 47.9%</td>
+              <td class="num">3.88 / 4.18</td>
+              <td class="num">32.0 / 64.1%</td>
+            </tr>
+            <tr>
+              <td>Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA)</td>
+              <td>Complete clip: 1737.0 ms (11Q)</td>
+              <td class="num">92.5 / 74.0%</td>
+              <td class="num">92.0 / 76.8%</td>
+              <td class="num">97.7%</td>
+              <td class="num">90.6 / 32.3%</td>
+              <td class="num">4.64 / 4.70</td>
+              <td class="num">100.0 / 94.9%</td>
+            </tr>
+            <tr>
+              <td>AudioJev (4.70B, Qwen Res. NC)</td>
+              <td>Complete clip: 564.5 ms (11Q)</td>
+              <td class="num">81.1 / 58.3%</td>
+              <td class="num">78.2 / 57.6%</td>
+              <td class="num">91.4%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">1.37 / 0.24</td>
+              <td class="num">100.0 / 100.0%</td>
+            </tr>
+            <tr>
+              <td>DuplexJev-4B-Para (4.22B, CC-BY-NC)</td>
+              <td>Complete clip: 277.4 ms (11Q)</td>
+              <td class="num">79.1† / 70.4†%</td>
+              <td class="num">82.3 / 68.2%</td>
+              <td class="num">88.9%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">4.92 / 1.00</td>
+              <td class="num">100.0 / 100.0%</td>
+            </tr>
+            <tr>
+              <td>Laya (0.59B, Apache-2.0)‡</td>
+              <td>ASR+text: 120.2 ms (11Q)</td>
+              <td class="num">55.7 / 50.0%</td>
+              <td class="num">49.3 / 50.0%</td>
+              <td class="num">48.1%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">1.59 / 1.59</td>
+              <td class="num">100.0 / 100.0%</td>
+            </tr>
+            <tr>
+              <td>Vega-U 0.8B (0.93B, Apache-2.0)‡</td>
+              <td>decide_audio: 180.0 ms (11Q)</td>
+              <td class="num">50.0 / 50.0%</td>
+              <td class="num">49.0 / 50.0%</td>
+              <td class="num">48.8%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">1.22 / 1.22</td>
+              <td class="num">100.0 / 100.0%</td>
+            </tr>
+            <tr>
+              <td>Vega-U 4B (4.39B, Apache-2.0)‡</td>
+              <td>decide_audio: 558.3 ms (11Q)</td>
+              <td class="num">50.0 / 50.0%</td>
+              <td class="num">48.9 / 50.0%</td>
+              <td class="num">48.8%</td>
+              <td class="num">0.0 / 0.0%</td>
+              <td class="num">1.61 / 1.61</td>
+              <td class="num">100.0 / 100.0%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:13.5px;color:var(--muted)">
+        <b>Takeaway:</b> LiveJev (<code>24.71M</code> delta / <code>0.40B</code> active, 80 ms streaming, Apache-2.0) <b>matches or exceeds both <code>4.22B</code> offline DuplexJev-4B-Para and <code>4.70B</code> offline AudioJev on 6-emotion AUC and 0.5-cut BA across both corpora</b> (<code>84.3%/78.3%</code> CREMA-D, <code>82.4%/73.7%</code> RAVDESS; <code>0.0%/0.0%</code> control FPs; offline <code>0.93B</code> Qwen-Audio-3.1-Jev-Tiny achieves higher raw emotion AUC at <code>92.5%/92.0%</code>, while at the <code>0.5</code> threshold it returns <code>90.6%</code> RAVDESS human-representative control FPs, <code>90.3%</code> on CREMA-D, and inverted upset scores) and closes the short-clip lexical gap (<code>99.5%/100.0%</code> "jacket"/"door" AUC). In the tested <code>160 ms</code> <code>&lt;decide_streaming&gt;</code> mode (described in its paper as trained for VAD/SNR), Qwen-Audio-3.1-Jev-Tiny achieved <code>49.1%</code> CREMA-D / <code>49.9%</code> RAVDESS AUC at <code>731.8 ms</code>, whereas LiveJev streams every <code>80 ms</code> (<code>7.04 ms</code> <code>bf16</code> / <code>6.04 ms</code> <code>int8wo</code> standalone on L4 using static CUDA graphs, excluding Moshi, pre-alignment checkpoint). Against Apache-2.0 ASR+text pipelines (<b>Laya</b> and <b>Vega-U 0.8B/4B</b>), transcription strips vocal prosody (<code>50.0%</code> BA, flat upset scores).
+        <br/>*LiveJev activates <code>402.2M</code> params per streaming event (<code>377.5M</code> frozen Qwen3 layers 4–27 + <code>24.71M</code> trained delta; <code>620.5M</code> total loaded incl. setup-only <code>embed_tokens</code> + layers 0–3); <code>7.04 ms</code> is standalone L4 Turbo <code>bf16</code> active-event median for <code>Q=10</code> (idle <code>0.47 ms</code>, amortized <code>1.65 ms</code>; <code>int8wo</code> <code>6.04 ms</code> / <code>1.49 ms</code>, excluding Moshi). †<code>DuplexJev-4B-Para</code> includes CREMA-D in training (RAVDESS held out). ‡<code>vegaml 0.20.8</code> <code>decide_audio()</code> runs <code>distil-whisper/distil-small.en</code> into <code>Qwen3.5-0.8B/4B</code> (<code>Laya</code> uses identical transcripts; <code>31.8 ms</code> text-only 11Q).
+      </p>
+
+      <h3 id="nonemo">5. 600-Clip Non-Emotion Spoken Intent (<code>MINDS-14</code> + <code>SLURP</code> Test, Held-Out Real Audio, NVIDIA L4)</h3>
+      <p style="font-size:14.5px;color:var(--muted)">
+        Evaluated on <code>294</code> <b>MINDS-14</b> banking prompts (14 intents, <code>CC-BY-4.0</code>, <code>882</code> Noul rows) and <code>306</code> <b>SLURP</b> official test smart-assistant commands (18 scenarios, audio <code>CC-BY-NC-4.0</code> / text <code>CC-BY-4.0</code>, <code>918</code> Noul rows; <code>distil-whisper</code> WER <code>22.4%</code> MINDS-14 / <code>29.3%</code> SLURP). All 7 models receive identical clips, shuffled option orders, and wording. Original real-human MINDS-14 and SLURP recordings were never trained on, however the multi-accent synthetic caller TTS pool (<code>5,258</code> clips, Kyutai TTS) included <code>27</code> MINDS-14-derived synthetic texts (<code>4</code> exact eval matches) and MASSIVE-derived synthetic texts (<code>2</code> exact SLURP matches); excluding those exact matches yields <code>225/290</code> (<code>77.6%</code>) MINDS-14 Choice and <code>34.2%</code> SLURP Choice. These sensitivity checks do not establish strict dataset-level zero-shot transfer (<a href="https://github.com/aj470/LiveJev/blob/main/eval/RESULT_NONEMO_600.json">RESULT_NONEMO_600.json</a>).
+      </p>
+      <div class="table-wrap">
+        <table class="compact">
+          <thead>
+            <tr>
+              <th>Model (Params, License)</th>
+              <th class="num">4Q L4 Lat.</th>
+              <th class="num">MINDS-14 Choice</th>
+              <th class="num">MINDS-14 Noul BA/AUC (Hard)</th>
+              <th class="num">SLURP Choice</th>
+              <th class="num">SLURP Noul BA/AUC (Hard)</th>
+              <th>Exposure</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="hl">
+              <td>LiveJev (0.40B*, Apache-2.0)</td>
+              <td class="num">73.3 ms*</td>
+              <td class="num">77.9%</td>
+              <td class="num">86.1 / 93.1% (90.7)</td>
+              <td class="num">34.3%</td>
+              <td class="num">61.0 / 73.8% (72.1)†</td>
+              <td>Synth text overlap§</td>
+            </tr>
+            <tr class="sub">
+              <td>&nbsp;&nbsp;w/o option-aware prefix (ablation)</td>
+              <td class="num">54.7 ms*</td>
+              <td class="num">66.3%</td>
+              <td class="num">86.1 / 93.1% (90.7)</td>
+              <td class="num">24.8%</td>
+              <td class="num">61.0 / 73.8% (72.1)</td>
+              <td>Synth text overlap§</td>
+            </tr>
+            <tr>
+              <td>Qwen-Audio-3.1-Jev-Tiny (0.93B, NC-SA)</td>
+              <td class="num">1713.9 ms</td>
+              <td class="num">42.5%</td>
+              <td class="num">51.1 / 80.6% (77.5)</td>
+              <td class="num">32.0%</td>
+              <td class="num">54.9 / 67.4% (61.0)</td>
+              <td>Unverified</td>
+            </tr>
+            <tr>
+              <td>Laya (0.59B, Apache-2.0, ASR+text)</td>
+              <td class="num">124.4 ms</td>
+              <td class="num">93.2%</td>
+              <td class="num">89.9 / 95.6% (93.4)</td>
+              <td class="num">56.2%</td>
+              <td class="num">65.8 / 83.2% (77.7)</td>
+              <td>Possibly in-train</td>
+            </tr>
+            <tr>
+              <td>Vega-U 0.8B (0.93B, Apache-2.0)</td>
+              <td class="num">124.6 ms</td>
+              <td class="num">87.1%</td>
+              <td class="num">88.0 / 95.6% (93.7)</td>
+              <td class="num">45.8%</td>
+              <td class="num">68.3 / 79.0% (76.7)</td>
+              <td>Possibly in-train</td>
+            </tr>
+            <tr>
+              <td>Vega-U 4B (4.39B, Apache-2.0)</td>
+              <td class="num">297.5 ms</td>
+              <td class="num">95.9%</td>
+              <td class="num">89.3 / 96.9% (95.8)</td>
+              <td class="num">44.4%</td>
+              <td class="num">71.9 / 84.9% (79.1)</td>
+              <td>Possibly in-train</td>
+            </tr>
+            <tr>
+              <td>DuplexJev-4B-Para (4.22B, CC-BY-NC)</td>
+              <td class="num">154.4 ms</td>
+              <td class="num">95.9%</td>
+              <td class="num">89.5 / 96.1% (94.5)</td>
+              <td class="num">69.9%</td>
+              <td class="num">76.6 / 84.8% (79.6)</td>
+              <td>Not listed</td>
+            </tr>
+            <tr>
+              <td>AudioJev (4.70B, Qwen Res. NC)</td>
+              <td class="num">224.4 ms</td>
+              <td class="num">98.3%</td>
+              <td class="num">89.1 / 98.1% (97.0)</td>
+              <td class="num">80.7%‡</td>
+              <td class="num">84.0 / 92.8% (89.1)‡</td>
+              <td>Zero-shot / SLURP‡</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:13.5px;color:var(--muted)">
+        <b>Takeaway:</b> Conditioning the cached prefix on candidate options lifts 14-way MINDS-14 Choice by <b>+11.6 pts</b> (<code>66.3% → 77.9%</code>) and 18-way SLURP Choice by <b>+9.5 pts</b> (<code>24.8% → 34.3%</code>). On held-out real-human audio, LiveJev <b>outperforms <code>0.93B</code> Qwen-Audio-3.1-Jev-Tiny across every metric on both corpora</b> and sits within <b>3.8 pts</b> on MINDS-14 Noul of <code>Laya</code> (<code>89.9%</code> BA) and <code>4.39B</code> <code>Vega-U 4B</code> (<code>96.9%</code> AUC), while trailing <code>4B</code> offline models and ASR+text pipelines on 14-way MINDS-14 Choice (<code>87.1–98.3%</code>) and on 18-scenario SLURP commands (<code>44.4–80.7%</code> Choice).
+        <br/>*Offline clip-batch <code>forward_call</code> over 4Q (<code>73.3 ms</code>; <code>+295.3 ms</code> amortized Moshi extraction), distinct from standalone streaming <code>7.04 ms</code> per-event latency (pre-alignment checkpoint). †At first <code>READY</code> during the <code>1.2 s</code> post-utterance hold (<code>15</code> appended silent frames starting at utterance end, which cannot establish pre-utterance-end detection): MINDS-14 reaches <code>77.5%</code> Choice (<code>99.7%</code> cov) / <code>85.4%</code> BA / <code>92.5%</code> AUC (<code>94.2%</code> cov); SLURP reaches <code>33.6%</code> Choice (<code>37.9%</code> cov; <code>116/306</code>, <code>39</code> correct vs. <code>105/306</code> at final hold) / <b><code>65.0%</code> BA</b> / <b><code>78.3%</code> AUC</b> (<code>29.2%</code> cov). §<code>27</code> MINDS-14-derived and MASSIVE-derived synthetic texts appeared in the multi-accent caller TTS pool (<code>4</code> MINDS-14 and <code>2</code> SLURP exact matches; excluding them gives <code>77.6%</code> and <code>34.2%</code> Choice; original real-human recordings were never trained on). ‡<code>AudioJev</code> includes SLURP official-train audio in SFT (in-domain trained; test recordings unseen).
+      </p>
+
+      <h3>6. Standalone Turbo Speed &amp; Multi-Question Scaling</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Hardware &amp; Engine (Standalone, excl. Moshi)</th><th class="num">Q</th><th class="num">Active (med / p95)</th><th class="num">Idle (med)</th><th class="num">Amortized &amp; Notes</th></tr>
+          </thead>
+          <tbody>
+            <tr class="hl"><td>NVIDIA L4: <code>Turbo bf16</code> (Static CUDA Graphs)</td><td class="num">10</td><td class="num">7.04 / 7.15 ms</td><td class="num">0.47 ms</td><td class="num">1.65 ms host (1.55 GPU-res · ~48–52 calls)</td></tr>
+            <tr class="hl"><td>NVIDIA L4: <code>Turbo int8wo</code> (<code>torchao</code>)</td><td class="num">10</td><td class="num">6.04 / 6.12 ms</td><td class="num">0.49 ms</td><td class="num">1.49 ms host (1.38 GPU-res · ~54–58 calls)</td></tr>
+            <tr><td>NVIDIA L4: <code>Turbo bf16</code> / <code>int8wo</code></td><td class="num">20</td><td class="num">7.73 / 6.88 ms</td><td class="num">0.47 / 0.50 ms</td><td class="num">1.78 / 1.65 ms amort. (~45–52 calls)</td></tr>
+            <tr><td>NVIDIA L4: <code>Turbo bf16</code> / <code>int8wo</code></td><td class="num">40</td><td class="num">9.08 / 8.34 ms</td><td class="num">0.52 / 0.55 ms</td><td class="num">2.06 / 1.95 ms amort. (-227 MB VRAM)</td></tr>
+            <tr class="hl"><td>Apple M4 Pro: <code>mlx_fp16</code> (Apple Silicon MLX)</td><td class="num">10</td><td class="num">10.80 / 12.73 ms</td><td class="num">0.73 ms</td><td class="num">2.16 ms amort. · 2.10 s / 57.9 s call (0 flips)</td></tr>
+            <tr><td>Apple M4 Pro: <code>mps_fused_fp16</code> (PyTorch MPS)</td><td class="num">10</td><td class="num">21.70 / 47.30 ms</td><td class="num">0.81 ms</td><td class="num">4.12 ms amort. · 3.99 s / 57.9 s call (0 flips)</td></tr>
+            <tr><td>Apple M4 Pro: <code>cpu_fused_fp16</code> (4t / 8t)</td><td class="num">10</td><td class="num">44.58 / 35.53 ms</td><td class="num">0.68 / 0.80 ms</td><td class="num">6.42 / 5.40 ms amort. (0% GPU contention)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size:14.5px;color:var(--muted)">
+        <b>Parity &amp; serving note:</b> With ten concurrent questions on the <b>pre-alignment (earlier) checkpoint</b> (identical <code>24.71M</code>-parameter architecture and tensor shapes, excluding Moshi), median active-event latency was <code>7.04 ms</code> on NVIDIA L4 using static CUDA graphs in BF16 (<code>6.04 ms</code> with INT8 weight-only quantization) and <code>10.80 ms</code> on Apple M4 Pro using MLX in FP16. IEEE FP32 streaming-vs-parallel parity on RTX A5000 is verified at <code>2.68e-6</code> (<code>&lt;= 2.69e-6</code>) over <code>42</code> wraparound events with option-aware choice enabled. In a pre-alignment quantization ablation on the identical frozen backbone (L4 latency; 168-clip accuracy on Apple Silicon MPS <code>bf16</code>), <code>int8wo</code> stayed within <code>0.4–0.7</code> pts on BA (<code>+0.2–0.3</code> pts AUC, <code>0.0%</code> control FP) while <code>int4wo</code> (<code>2.74 ms</code>) and weight-only <code>fp8</code> (<code>27.18 ms</code>) were rejected. All speeds above are standalone (excluding Moshi); live co-resident benchmarking beside Moshi remains to be run.
+      </p>
+    </div>
+  </section>
+
+  <section id="limitations">
+    <div class="narrow">
+      <h2>Honest Limitations</h2>
+      <ul class="limits-list">
+        <li><b>Many-way non-emotion spoken intent gap &amp; synthetic text overlap:</b> On held-out real-human 14-way MINDS-14 Choice (<code>77.9%</code>; <code>77.6%</code> excluding 4 exact matches) and 18-scenario SLURP commands (<code>34.3%</code> Choice, <code>34.2%</code> excluding 2 exact matches / <code>61.0%</code> Noul BA / <code>73.8%</code> AUC), LiveJev trails <code>4B</code> offline audio models and Apache-2.0 ASR+text pipelines (<code>Laya</code> / <code>Vega-U</code>). Because the multi-accent caller TTS pool contained 27 MINDS-14-derived and MASSIVE-derived synthetic texts, neither corpus establishes strict dataset-level zero-shot transfer. On short isolated SLURP commands, only <code>37.9%</code> of Choice (<code>116/306</code>, <code>39</code> correct vs. <code>105/306</code> at final hold) and <code>29.2%</code> of Noul checks cross <code>READY</code> during the <code>1.2 s</code> post-utterance hold (measured starting at utterance end, so pre-utterance-end detection is not established).</li>
+        <li><b>Evaluation splits:</b> Customer-support caller metrics are validation-only (zero shared clip IDs, but all <code>29</code> val question templates occur in training and TTS voices are reused); agent train/val share <code>493</code> of <code>566</code> val question strings and <code>4</code> synthetic voices; and the 173-call agent split is a held-out re-test with <code>307</code> positive rows.</li>
+        <li><b>Dictated agent turns &amp; caller READY timing:</b> While real human speech (CREMA-D, EMNS, LibriSpeech, AMI-IHM) is trained and real-human short clips (unseen CREMA-D actors/sentence, held-out RAVDESS, MINDS-14, and SLURP test) are verified at test time, agent turns remain dictated Moshi responses; spontaneous multi-minute dialogue and heavy barge-ins are untested. In a preliminary check on 52 of 283 synthetic validation clips, a 0.64 s caller-silence trigger built on LiveJev's own caller-activity gate performed comparably to the learned <code>READY</code> signal on caller questions (full comparison on noisy/spontaneous speech remains future work; on the agent side, <code>READY</code> commits before turn end on 95.9% of correct "yes" rows).</li>
+        <li><b>Remaining calibration weak spots:</b> <code>40.4%</code> raw (<code>34.9%</code> matched) false "None of these" on applicable caller choice VAL rows (<code>fa_none</code> <code>2.4%</code> / <code>1.1%</code>); <code>59.5%</code> exact (<code>89.3%</code> ±1) ordinal score accuracy; and on short isolated emotion clips without dialogue context, <code>77/432</code> CREMA-D and <code>34/576</code> RAVDESS checks remain <code>DEFER</code> and use the clip-end held readout.</li>
+        <li><b>Caller re-arm in post-agent quiet gap:</b> Caller cards can return to <code>READY</code> in the quiet gap after Moshi finishes speaking; applications should read caller cards per caller turn.</li>
+        <li><b>Autoregressive ASR+LLM cascades &amp; co-resident Moshi loop untested:</b> While Results #4 and #5 benchmark LiveJev against open Audio-Jev models and Apache-2.0 non-autoregressive ASR+text pipelines (Laya and Vega-U <code>0.8B</code>/<code>4B</code>) across 768 real-human clips, autoregressive ASR+LLM prompting cascades, state-blind / question-blind ablations, and live co-resident Moshi + LiveJev loops remain to be benchmarked.</li>
+        <li><b>Research prototype &amp; attributions:</b> <code>READY</code> does not guarantee factual correctness; do not use autonomously for safety-critical decisions. Training uses CREMA-D (<code>ODbL 1.0</code>), EMNS (<code>Apache-2.0</code>), LibriSpeech (<code>CC-BY-4.0</code>), AMI-IHM (<code>CC-BY-4.0</code>), Qwen3-4B-Instruct-2507 QA synthesis (<code>Apache-2.0</code>), and Kyutai TTS caller clips (Unmute <code>CC0</code> / Kyutai <code>CC-BY-4.0</code> voices incl. Alba MacKenna, driven by public intent texts incl. MINDS-14, Banking77, CLINC150, MASSIVE; voice licenses do not cover source texts and no blanket commercial clearance is claimed over them); see <code>NOTICE</code> for full attributions. Demo video audio (ElevenLabs narration/SFX and CREMA-D excerpts) is separate from Apache-2.0. RAVDESS (<code>CC-BY-NC-SA</code>) is strictly evaluation-only; original real-human MINDS-14 (<code>CC-BY-4.0</code>) and SLURP (<code>CC-BY-NC-4.0</code> audio / <code>CC-BY-4.0</code> text) recordings were never trained on.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <div class="narrow">
+      <h2>Try LiveJev Locally (No GPU Required)</h2>
+      <p>
+        The model repo includes a captured <code>57.9 s</code> Moshi hidden-state call (<code>harbor_bank_call.safetensors</code>), so you can test the released weights, and type your own custom questions in a local browser UI, on a laptop CPU or Apple Silicon with a few commands:
+      </p>
+      <pre>git clone https://github.com/aj470/LiveJev
+cd LiveJev &amp;&amp; pip install -r requirements.txt
+
+python examples/quickstart.py    # stream the 10-question sample call in terminal
+python examples/demo_app.py      # launch local web app at http://127.0.0.1:8765</pre>
+    </div>
+  </section>
+
+  <section id="bibtex">
+    <div class="narrow">
+      <h2>Citation</h2>
+      <div class="bib-wrap">
+        <button class="copy-btn" id="copyBib">Copy BibTeX</button>
+        <pre id="bibText">@misc{joshi2026livejev,
+  title={LiveJev: Typed Decisions About Both Speakers from the Hidden States of a Full-Duplex Speech Model},
+  author={Joshi, Ayush},
+  year={2026},
+  howpublished={Technical Report, \url{https://github.com/aj470/LiveJev}}
+}</pre>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="container">
+    LiveJev · Licensed under Apache License 2.0 ·
+    <a href="https://github.com/aj470/LiveJev">GitHub</a> ·
+    <a href="https://huggingface.co/aj4700/LiveJev">Hugging Face</a> ·
+    <a href="LiveJev.pdf">Technical Report PDF</a>
+  </div>
+</footer>
+
+<script>
+document.getElementById('copyBib').onclick = function() {
+  const txt = document.getElementById('bibText').textContent;
+  navigator.clipboard.writeText(txt).then(() => {
+    this.textContent = 'Copied!';
+    setTimeout(() => this.textContent = 'Copy BibTeX', 1600);
+  });
+};
+</script>
+</body>
+</html>

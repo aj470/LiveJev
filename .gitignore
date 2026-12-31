@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.DS_Store
+*.safetensors
+*.pt
+*.npz
+*.pcm
+*.wav
+*.mp4
+.venv/
+.env
+!docs/assets/*.mp4

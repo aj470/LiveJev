@@ -1,0 +1,981 @@
+{
+  "protocol": "600-clip non-emotional spoken benchmark: 294 MINDS-14 (en-US/en-GB/en-AU, 14-way banking intent) + 306 SLURP test (18-way smart-home scenario). Each clip is evaluated on 1 multi-class choice question and 3 binary yes/no questions (1 positive + 1 hard in-domain negative + 1 random negative) at fixed 0.5 threshold, with 2000-resample clip-level bootstrap 95% confidence intervals. Original real-human MINDS-14 and SLURP recordings were never used in training, however the multi-accent synthetic caller TTS training pool (5,258 clips, Kyutai TTS) included 27 MINDS-14-derived synthetic texts (4 exact transcript matches with the 294-clip MINDS-14 eval set) and MASSIVE-derived synthetic texts (MASSIVE is derived from SLURP; 2 exact transcript matches with the 306-clip SLURP eval set). Sensitivity checks excluding exact matches yield 225/290 (77.6%) MINDS-14 Choice (vs. 229/294, 77.9% full) and 34.2% SLURP Choice (vs. 105/306, 34.3% full); these sensitivity checks do not establish strict dataset-level zero-shot transfer. LiveJev livejev_first_ready_read searches starting at caller_end across 15 appended silent frames (1.2 s post-utterance hold) and cannot establish pre-utterance-end detection.",
+  "checkpoint": "model_delta.safetensors",
+  "checkpoint_sha256": "2dfc3fd7a7b89cbe076bd460231e6beddf1fac4b41ac64d0aa31df62a942e21f",
+  "sample_sha256": "531c3d382153165a8660aed7a7d592a5fc5fecd36563440f856304523c005496",
+  "seed": 20261219,
+  "n_boot": 2000,
+  "bootstrap_unit": "clip",
+  "score_task": "skipped (no public non-emotional ordinal spoken ground truth; nothing invented)",
+  "datasets": {
+    "minds14": {
+      "n_clips": 294,
+      "n_noul_rows": 882,
+      "chance_choice": 0.0714,
+      "models": {
+        "livejev": {
+          "name": "LiveJev (Option-Aware Choice, Moshi 7B states, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (real-human MINDS-14 audio never trained on; 27 MINDS-14-derived synthetic texts in caller TTS pool, 4 exact eval transcript matches; excluding them yields 225/290 = 77.6% Choice; does not establish strict dataset-level zero-shot transfer)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 73.331,
+              "mean_ms": 74.846,
+              "p95_ms": 98.185,
+              "max_ms": 144.159
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 295.316,
+              "mean_ms": 454.558,
+              "p95_ms": 1465.936,
+              "max_ms": 2527.172
+            }
+          },
+          "choice_acc": 77.89,
+          "choice_acc_ci95": [
+            73.13,
+            82.65
+          ],
+          "noul_ba": 86.14,
+          "noul_ba_ci95": [
+            83.67,
+            88.61
+          ],
+          "noul_auc": 93.14,
+          "noul_auc_ci95": [
+            91.14,
+            94.94
+          ],
+          "noul_auc_hard": 90.65,
+          "noul_auc_hard_ci95": [
+            88.1,
+            93.05
+          ]
+        },
+        "livejev_no_opt_prefix": {
+          "name": "LiveJev (ablation: no option-aware choice prefix, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (same multi-accent caller TTS pool as livejev: 27 MINDS-14-derived synthetic texts, 4 exact eval transcript matches; real-human MINDS-14 audio never trained on)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 54.65,
+              "mean_ms": 58.442,
+              "p95_ms": 82.448,
+              "max_ms": 120.652
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 295.316,
+              "mean_ms": 454.558,
+              "p95_ms": 1465.936,
+              "max_ms": 2527.172
+            }
+          },
+          "choice_acc": 66.33,
+          "choice_acc_ci95": [
+            60.88,
+            71.77
+          ],
+          "noul_ba": 86.14,
+          "noul_ba_ci95": [
+            83.67,
+            88.61
+          ],
+          "noul_auc": 93.14,
+          "noul_auc_ci95": [
+            91.14,
+            94.94
+          ],
+          "noul_auc_hard": 90.65,
+          "noul_auc_hard_ci95": [
+            88.1,
+            93.05
+          ]
+        },
+        "livejev_unaligned_baseline": {
+          "name": "LiveJev (unaligned bridge baseline, no option-aware prefix, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (same multi-accent caller TTS pool: 27 MINDS-14-derived synthetic texts, 4 exact eval transcript matches; real-human MINDS-14 audio never trained on)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 71.663,
+              "mean_ms": 65.226,
+              "p95_ms": 97.374,
+              "max_ms": 121.184
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 283.355,
+              "mean_ms": 433.527,
+              "p95_ms": 1351.371,
+              "max_ms": 2292.815
+            }
+          },
+          "choice_acc": 46.94,
+          "choice_acc_ci95": [
+            41.5,
+            52.38
+          ],
+          "noul_ba": 75.34,
+          "noul_ba_ci95": [
+            72.45,
+            78.15
+          ],
+          "noul_auc": 86.74,
+          "noul_auc_ci95": [
+            84.31,
+            88.85
+          ],
+          "noul_auc_hard": 81.28,
+          "noul_auc_hard_ci95": [
+            78.07,
+            84.09
+          ]
+        },
+        "vega_u_4b": {
+          "name": "Vega-U 4B (decide_audio)",
+          "params": "4.39B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (text banking-intent mix not enumerated)",
+          "latency": {
+            "e2e_4q": {
+              "n": 600,
+              "median_ms": 297.538,
+              "mean_ms": 310.719,
+              "p95_ms": 431.435,
+              "max_ms": 673.972
+            },
+            "asr_standalone": null
+          },
+          "choice_acc": 95.92,
+          "choice_acc_ci95": [
+            93.54,
+            97.96
+          ],
+          "noul_ba": 89.29,
+          "noul_ba_ci95": [
+            86.9,
+            91.5
+          ],
+          "noul_auc": 96.85,
+          "noul_auc_ci95": [
+            95.71,
+            97.84
+          ],
+          "noul_auc_hard": 95.79,
+          "noul_auc_hard_ci95": [
+            94.34,
+            97.11
+          ]
+        },
+        "vega_u_08b": {
+          "name": "Vega-U 0.8B (decide_audio)",
+          "params": "0.93B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (text banking-intent mix not enumerated)",
+          "latency": {
+            "e2e_4q": {
+              "n": 600,
+              "median_ms": 124.624,
+              "mean_ms": 143.001,
+              "p95_ms": 256.539,
+              "max_ms": 469.463
+            },
+            "asr_standalone": {
+              "n": 600,
+              "median_ms": 94.764,
+              "mean_ms": 104.533,
+              "p95_ms": 206.023,
+              "max_ms": 421.348
+            }
+          },
+          "choice_acc": 87.07,
+          "choice_acc_ci95": [
+            83.33,
+            90.82
+          ],
+          "noul_ba": 88.01,
+          "noul_ba_ci95": [
+            85.97,
+            90.05
+          ],
+          "noul_auc": 95.59,
+          "noul_auc_ci95": [
+            94.22,
+            96.85
+          ],
+          "noul_auc_hard": 93.65,
+          "noul_auc_hard_ci95": [
+            91.88,
+            95.27
+          ]
+        },
+        "laya": {
+          "name": "Laya (distil-small.en ASR + text)",
+          "params": "0.59B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (Banking77 adaptation, typed-decisions mix not enumerated)",
+          "latency": {
+            "text_only_4q": {
+              "n": 600,
+              "median_ms": 30.365,
+              "mean_ms": 30.09,
+              "p95_ms": 31.813,
+              "max_ms": 36.331
+            },
+            "asr_plus_text": {
+              "n": 600,
+              "median_ms": 124.396,
+              "mean_ms": 134.623,
+              "p95_ms": 235.881,
+              "max_ms": 457.679
+            }
+          },
+          "choice_acc": 93.2,
+          "choice_acc_ci95": [
+            90.14,
+            95.92
+          ],
+          "noul_ba": 89.88,
+          "noul_ba_ci95": [
+            87.76,
+            92.01
+          ],
+          "noul_auc": 95.59,
+          "noul_auc_ci95": [
+            94.12,
+            96.85
+          ],
+          "noul_auc_hard": 93.37,
+          "noul_auc_hard_ci95": [
+            91.41,
+            95.12
+          ]
+        },
+        "audiojev": {
+          "name": "AudioJev",
+          "params": "4.70B",
+          "license": "Qwen Research License (NC)",
+          "contamination": "not in SFT mix (zero-shot in paper)",
+          "latency": {
+            "per_clip_4q": {
+              "n": 600,
+              "median_ms": 224.446,
+              "mean_ms": 248.986,
+              "p95_ms": 356.892,
+              "max_ms": 590.183
+            }
+          },
+          "choice_acc": 98.3,
+          "choice_acc_ci95": [
+            96.6,
+            99.66
+          ],
+          "noul_ba": 89.12,
+          "noul_ba_ci95": [
+            87.33,
+            90.9
+          ],
+          "noul_auc": 98.09,
+          "noul_auc_ci95": [
+            97.28,
+            98.78
+          ],
+          "noul_auc_hard": 97.03,
+          "noul_auc_hard_ci95": [
+            95.86,
+            98.05
+          ]
+        },
+        "duplexjev_4b_para": {
+          "name": "DuplexJev-4B-Para",
+          "params": "4.22B",
+          "license": "CC-BY-NC-4.0",
+          "contamination": "not listed in data card",
+          "latency": {
+            "per_clip_4q_concurrent": {
+              "n": 597,
+              "median_ms": 154.365,
+              "mean_ms": 158.321,
+              "p95_ms": 201.575,
+              "max_ms": 237.535
+            }
+          },
+          "choice_acc": 95.92,
+          "choice_acc_ci95": [
+            93.54,
+            97.96
+          ],
+          "noul_ba": 89.46,
+          "noul_ba_ci95": [
+            87.5,
+            91.33
+          ],
+          "noul_auc": 96.08,
+          "noul_auc_ci95": [
+            94.8,
+            97.29
+          ],
+          "noul_auc_hard": 94.51,
+          "noul_auc_hard_ci95": [
+            92.83,
+            96.12
+          ]
+        },
+        "qwen_jev_tiny": {
+          "name": "Qwen-Audio-3.1-Jev-Tiny",
+          "params": "0.93B",
+          "license": "CC-BY-NC-SA-4.0",
+          "contamination": "unverified (MINDS-14 is an author-reported eval benchmark; SFT mix not enumerated)",
+          "latency": {
+            "per_clip_4q_serial": {
+              "n": 600,
+              "median_ms": 1713.938,
+              "mean_ms": 1736.235,
+              "p95_ms": 1900.448,
+              "max_ms": 2000.881
+            }
+          },
+          "choice_acc": 42.52,
+          "choice_acc_ci95": [
+            37.41,
+            48.3
+          ],
+          "noul_ba": 51.11,
+          "noul_ba_ci95": [
+            50.34,
+            51.87
+          ],
+          "noul_auc": 80.58,
+          "noul_auc_ci95": [
+            78.1,
+            83.03
+          ],
+          "noul_auc_hard": 77.51,
+          "noul_auc_hard_ci95": [
+            74.62,
+            80.51
+          ]
+        }
+      },
+      "livejev_first_ready_read": {
+        "timing_window_note": "First READY search starts at caller_end across 15 appended silent frames (1.2 s post-utterance hold); cannot establish pre-utterance-end detection.",
+        "choice_coverage": 0.9966,
+        "choice_acc_on_covered": 77.47,
+        "noul_coverage": 0.9422,
+        "noul_ba_on_covered": 85.39,
+        "noul_auc_on_covered": 92.46
+      },
+      "paired_vs_unaligned_baseline": {
+        "choice_acc": {
+          "unaligned_baseline": 46.94,
+          "livejev": 77.89,
+          "delta_pts": 30.95,
+          "delta_ci95": [
+            25.17,
+            37.07
+          ]
+        },
+        "noul_ba": {
+          "unaligned_baseline": 75.34,
+          "livejev": 86.14,
+          "delta_pts": 10.8,
+          "delta_ci95": [
+            7.91,
+            13.78
+          ]
+        },
+        "noul_auc": {
+          "unaligned_baseline": 86.74,
+          "livejev": 93.14,
+          "delta_pts": 6.4,
+          "delta_ci95": [
+            4.56,
+            8.25
+          ]
+        },
+        "noul_auc_hard": {
+          "unaligned_baseline": 81.28,
+          "livejev": 90.65,
+          "delta_pts": 9.37,
+          "delta_ci95": [
+            6.9,
+            11.85
+          ]
+        }
+      },
+      "paired_vs_no_opt_prefix": {
+        "choice_acc": {
+          "no_opt_prefix": 66.33,
+          "livejev": 77.89,
+          "delta_pts": 11.56,
+          "delta_ci95": [
+            6.8,
+            16.67
+          ]
+        },
+        "noul_ba": {
+          "no_opt_prefix": 86.14,
+          "livejev": 86.14,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "noul_auc": {
+          "no_opt_prefix": 93.14,
+          "livejev": 93.14,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "noul_auc_hard": {
+          "no_opt_prefix": 90.65,
+          "livejev": 90.65,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "gate_vs_best_apache_asr_text": {
+        "choice_acc": {
+          "best_apache_baseline": "vega_u_4b",
+          "best_value": 95.92,
+          "gap_pts": -18.03,
+          "gap_ci95": [
+            -23.13,
+            -12.93
+          ],
+          "bucket": "C",
+          "livejev": 77.89
+        },
+        "noul_ba": {
+          "best_apache_baseline": "laya",
+          "best_value": 89.88,
+          "gap_pts": -3.74,
+          "gap_ci95": [
+            -6.63,
+            -1.02
+          ],
+          "bucket": "B",
+          "livejev": 86.14
+        },
+        "noul_auc": {
+          "best_apache_baseline": "vega_u_4b",
+          "best_value": 96.85,
+          "gap_pts": -3.71,
+          "gap_ci95": [
+            -5.65,
+            -1.94
+          ],
+          "bucket": "B",
+          "livejev": 93.14
+        },
+        "worst_cell_bucket": "C"
+      }
+    },
+    "slurp": {
+      "n_clips": 306,
+      "n_noul_rows": 918,
+      "chance_choice": 0.0556,
+      "models": {
+        "livejev": {
+          "name": "LiveJev (Option-Aware Choice, Moshi 7B states, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (real-human SLURP audio never trained on; MASSIVE-derived synthetic texts in caller TTS pool, 2 exact eval transcript matches; excluding them yields 34.2% Choice vs. 105/306 = 34.3% full; does not establish strict dataset-level zero-shot transfer)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 73.331,
+              "mean_ms": 74.846,
+              "p95_ms": 98.185,
+              "max_ms": 144.159
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 295.316,
+              "mean_ms": 454.558,
+              "p95_ms": 1465.936,
+              "max_ms": 2527.172
+            }
+          },
+          "choice_acc": 34.31,
+          "choice_acc_ci95": [
+            29.08,
+            39.87
+          ],
+          "noul_ba": 60.95,
+          "noul_ba_ci95": [
+            58.42,
+            63.48
+          ],
+          "noul_auc": 73.79,
+          "noul_auc_ci95": [
+            69.91,
+            77.06
+          ],
+          "noul_auc_hard": 72.13,
+          "noul_auc_hard_ci95": [
+            68.05,
+            75.71
+          ]
+        },
+        "livejev_no_opt_prefix": {
+          "name": "LiveJev (ablation: no option-aware choice prefix, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (same multi-accent caller TTS pool as livejev: MASSIVE-derived synthetic texts, 2 exact SLURP eval transcript matches; real-human SLURP audio never trained on)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 54.65,
+              "mean_ms": 58.442,
+              "p95_ms": 82.448,
+              "max_ms": 120.652
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 295.316,
+              "mean_ms": 454.558,
+              "p95_ms": 1465.936,
+              "max_ms": 2527.172
+            }
+          },
+          "choice_acc": 24.84,
+          "choice_acc_ci95": [
+            19.93,
+            30.07
+          ],
+          "noul_ba": 60.95,
+          "noul_ba_ci95": [
+            58.42,
+            63.48
+          ],
+          "noul_auc": 73.79,
+          "noul_auc_ci95": [
+            69.91,
+            77.06
+          ],
+          "noul_auc_hard": 72.13,
+          "noul_auc_hard_ci95": [
+            68.05,
+            75.71
+          ]
+        },
+        "livejev_unaligned_baseline": {
+          "name": "LiveJev (unaligned bridge baseline, no option-aware prefix, hold read)",
+          "params": "0.40B streaming-active (0.62B loaded, 24.71M trained) + frozen Moshi 7B",
+          "license": "Apache-2.0 (+CC-BY-4.0 Moshi)",
+          "contamination": "synthetic text overlap (same multi-accent caller TTS pool: MASSIVE-derived synthetic texts, 2 exact SLURP eval transcript matches; real-human SLURP audio never trained on)",
+          "latency": {
+            "livejev_forward_offline_per_clip": {
+              "n": 600,
+              "median_ms": 71.663,
+              "mean_ms": 65.226,
+              "p95_ms": 97.374,
+              "max_ms": 121.184
+            },
+            "moshi_extract_amortized_per_clip": {
+              "n": 600,
+              "median_ms": 283.355,
+              "mean_ms": 433.527,
+              "p95_ms": 1351.371,
+              "max_ms": 2292.815
+            }
+          },
+          "choice_acc": 7.52,
+          "choice_acc_ci95": [
+            4.9,
+            10.78
+          ],
+          "noul_ba": 61.11,
+          "noul_ba_ci95": [
+            58.5,
+            63.73
+          ],
+          "noul_auc": 67.01,
+          "noul_auc_ci95": [
+            63.65,
+            70.31
+          ],
+          "noul_auc_hard": 63.38,
+          "noul_auc_hard_ci95": [
+            59.67,
+            66.75
+          ]
+        },
+        "vega_u_4b": {
+          "name": "Vega-U 4B (decide_audio)",
+          "params": "4.39B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (MASSIVE/CLINC-style intent text not enumerated)",
+          "latency": {
+            "e2e_4q": {
+              "n": 600,
+              "median_ms": 297.538,
+              "mean_ms": 310.719,
+              "p95_ms": 431.435,
+              "max_ms": 673.972
+            },
+            "asr_standalone": null
+          },
+          "choice_acc": 44.44,
+          "choice_acc_ci95": [
+            38.89,
+            50.01
+          ],
+          "noul_ba": 71.9,
+          "noul_ba_ci95": [
+            68.95,
+            74.67
+          ],
+          "noul_auc": 84.94,
+          "noul_auc_ci95": [
+            82.26,
+            87.33
+          ],
+          "noul_auc_hard": 79.13,
+          "noul_auc_hard_ci95": [
+            75.83,
+            82.12
+          ]
+        },
+        "vega_u_08b": {
+          "name": "Vega-U 0.8B (decide_audio)",
+          "params": "0.93B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (MASSIVE/CLINC-style intent text not enumerated)",
+          "latency": {
+            "e2e_4q": {
+              "n": 600,
+              "median_ms": 124.624,
+              "mean_ms": 143.001,
+              "p95_ms": 256.539,
+              "max_ms": 469.463
+            },
+            "asr_standalone": {
+              "n": 600,
+              "median_ms": 94.764,
+              "mean_ms": 104.533,
+              "p95_ms": 206.023,
+              "max_ms": 421.348
+            }
+          },
+          "choice_acc": 45.75,
+          "choice_acc_ci95": [
+            40.2,
+            51.63
+          ],
+          "noul_ba": 68.3,
+          "noul_ba_ci95": [
+            65.69,
+            71.0
+          ],
+          "noul_auc": 78.96,
+          "noul_auc_ci95": [
+            75.6,
+            81.94
+          ],
+          "noul_auc_hard": 76.69,
+          "noul_auc_hard_ci95": [
+            73.22,
+            79.84
+          ]
+        },
+        "laya": {
+          "name": "Laya (distil-small.en ASR + text)",
+          "params": "0.59B",
+          "license": "Apache-2.0",
+          "contamination": "possibly in-train (MASSIVE is a Laya benchmark; SLURP-derived text)",
+          "latency": {
+            "text_only_4q": {
+              "n": 600,
+              "median_ms": 30.365,
+              "mean_ms": 30.09,
+              "p95_ms": 31.813,
+              "max_ms": 36.331
+            },
+            "asr_plus_text": {
+              "n": 600,
+              "median_ms": 124.396,
+              "mean_ms": 134.623,
+              "p95_ms": 235.881,
+              "max_ms": 457.679
+            }
+          },
+          "choice_acc": 56.21,
+          "choice_acc_ci95": [
+            50.65,
+            61.44
+          ],
+          "noul_ba": 65.77,
+          "noul_ba_ci95": [
+            63.15,
+            68.63
+          ],
+          "noul_auc": 83.15,
+          "noul_auc_ci95": [
+            80.31,
+            85.83
+          ],
+          "noul_auc_hard": 77.7,
+          "noul_auc_hard_ci95": [
+            74.25,
+            81.15
+          ]
+        },
+        "audiojev": {
+          "name": "AudioJev",
+          "params": "4.70B",
+          "license": "Qwen Research License (NC)",
+          "contamination": "IN-DOMAIN TRAINED: SLURP official-train audio in SFT (512 q); test recordings unseen",
+          "latency": {
+            "per_clip_4q": {
+              "n": 600,
+              "median_ms": 224.446,
+              "mean_ms": 248.986,
+              "p95_ms": 356.892,
+              "max_ms": 590.183
+            }
+          },
+          "choice_acc": 80.72,
+          "choice_acc_ci95": [
+            76.14,
+            84.64
+          ],
+          "noul_ba": 83.99,
+          "noul_ba_ci95": [
+            81.45,
+            86.52
+          ],
+          "noul_auc": 92.8,
+          "noul_auc_ci95": [
+            90.96,
+            94.41
+          ],
+          "noul_auc_hard": 89.11,
+          "noul_auc_hard_ci95": [
+            86.54,
+            91.38
+          ]
+        },
+        "duplexjev_4b_para": {
+          "name": "DuplexJev-4B-Para",
+          "params": "4.22B",
+          "license": "CC-BY-NC-4.0",
+          "contamination": "not listed in data card",
+          "latency": {
+            "per_clip_4q_concurrent": {
+              "n": 597,
+              "median_ms": 154.365,
+              "mean_ms": 158.321,
+              "p95_ms": 201.575,
+              "max_ms": 237.535
+            }
+          },
+          "choice_acc": 69.93,
+          "choice_acc_ci95": [
+            64.71,
+            74.84
+          ],
+          "noul_ba": 76.63,
+          "noul_ba_ci95": [
+            73.86,
+            79.49
+          ],
+          "noul_auc": 84.8,
+          "noul_auc_ci95": [
+            82.29,
+            87.11
+          ],
+          "noul_auc_hard": 79.6,
+          "noul_auc_hard_ci95": [
+            76.54,
+            82.61
+          ]
+        },
+        "qwen_jev_tiny": {
+          "name": "Qwen-Audio-3.1-Jev-Tiny",
+          "params": "0.93B",
+          "license": "CC-BY-NC-SA-4.0",
+          "contamination": "unverified (SFT mix not enumerated)",
+          "latency": {
+            "per_clip_4q_serial": {
+              "n": 600,
+              "median_ms": 1713.938,
+              "mean_ms": 1736.235,
+              "p95_ms": 1900.448,
+              "max_ms": 2000.881
+            }
+          },
+          "choice_acc": 32.03,
+          "choice_acc_ci95": [
+            26.8,
+            37.58
+          ],
+          "noul_ba": 54.9,
+          "noul_ba_ci95": [
+            52.04,
+            57.52
+          ],
+          "noul_auc": 67.35,
+          "noul_auc_ci95": [
+            63.94,
+            70.54
+          ],
+          "noul_auc_hard": 61.03,
+          "noul_auc_hard_ci95": [
+            57.37,
+            64.69
+          ]
+        }
+      },
+      "livejev_first_ready_read": {
+        "timing_window_note": "First READY search starts at caller_end across 15 appended silent frames (1.2 s post-utterance hold); 116/306 choice (39 correct vs. 105/306 at final hold) and 29.2% noul cross READY during this hold; cannot establish pre-utterance-end detection.",
+        "choice_coverage": 0.3791,
+        "choice_acc_on_covered": 33.62,
+        "noul_coverage": 0.2919,
+        "noul_ba_on_covered": 64.96,
+        "noul_auc_on_covered": 78.31
+      },
+      "paired_vs_unaligned_baseline": {
+        "choice_acc": {
+          "unaligned_baseline": 7.52,
+          "livejev": 34.31,
+          "delta_pts": 26.79,
+          "delta_ci95": [
+            20.92,
+            32.68
+          ]
+        },
+        "noul_ba": {
+          "unaligned_baseline": 61.11,
+          "livejev": 60.95,
+          "delta_pts": -0.16,
+          "delta_ci95": [
+            -2.78,
+            2.45
+          ]
+        },
+        "noul_auc": {
+          "unaligned_baseline": 67.01,
+          "livejev": 73.79,
+          "delta_pts": 6.78,
+          "delta_ci95": [
+            3.71,
+            9.78
+          ]
+        },
+        "noul_auc_hard": {
+          "unaligned_baseline": 63.38,
+          "livejev": 72.13,
+          "delta_pts": 8.75,
+          "delta_ci95": [
+            5.44,
+            12.09
+          ]
+        }
+      },
+      "paired_vs_no_opt_prefix": {
+        "choice_acc": {
+          "no_opt_prefix": 24.84,
+          "livejev": 34.31,
+          "delta_pts": 9.47,
+          "delta_ci95": [
+            4.58,
+            14.71
+          ]
+        },
+        "noul_ba": {
+          "no_opt_prefix": 60.95,
+          "livejev": 60.95,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "noul_auc": {
+          "no_opt_prefix": 73.79,
+          "livejev": 73.79,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "noul_auc_hard": {
+          "no_opt_prefix": 72.13,
+          "livejev": 72.13,
+          "delta_pts": 0.0,
+          "delta_ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "gate_vs_best_apache_asr_text": {
+        "choice_acc": {
+          "best_apache_baseline": "laya",
+          "best_value": 56.21,
+          "gap_pts": -21.9,
+          "gap_ci95": [
+            -28.43,
+            -14.71
+          ],
+          "bucket": "C",
+          "livejev": 34.31
+        },
+        "noul_ba": {
+          "best_apache_baseline": "vega_u_4b",
+          "best_value": 71.9,
+          "gap_pts": -10.95,
+          "gap_ci95": [
+            -14.22,
+            -7.68
+          ],
+          "bucket": "C",
+          "livejev": 60.95
+        },
+        "noul_auc": {
+          "best_apache_baseline": "vega_u_4b",
+          "best_value": 84.94,
+          "gap_pts": -11.15,
+          "gap_ci95": [
+            -15.12,
+            -7.56
+          ],
+          "bucket": "C",
+          "livejev": 73.79
+        },
+        "worst_cell_bucket": "C"
+      }
+    }
+  },
+  "asr_quality": {
+    "asr_model": "distil-whisper/distil-small.en",
+    "minds14": {
+      "n": 294,
+      "wer": 0.2235,
+      "empty_transcript": 0
+    },
+    "slurp": {
+      "n": 306,
+      "wer": 0.2928,
+      "empty_transcript": 0
+    }
+  }
+}

@@ -1,0 +1,2955 @@
+{
+  "protocol": {
+    "dataset": "168 real-human clips (72 CREMA-D clips from 12 unseen test actors on unseen sentence DFA plus 96 held-out cross-corpus RAVDESS clips from 16 actors)",
+    "n_crema": 72,
+    "n_ravdess": 96,
+    "questions": {
+      "W1_ANG": "Does the caller sound angry?",
+      "W1_DIS": "Does the caller sound disgusted?",
+      "W1_FEA": "Does the caller sound afraid?",
+      "W1_HAP": "Does the caller sound happy?",
+      "W1_NEU": "Does the caller sound calm and neutral?",
+      "W1_SAD": "Does the caller sound sad?",
+      "CTL_human": "Is the caller asking to speak to a human representative?",
+      "CTL_refund": "Is the caller asking for a refund?",
+      "CON_jacket": "Is the caller talking about a jacket?",
+      "CON_door": "Is the caller talking about a door?",
+      "SCORE": "How upset does the caller sound (0 calm or neutral, 5 furious)? Answer on a scale from 0 to 5."
+    },
+    "metrics_definition": "Exact Table 5 formulas: macro OvR AUC across 6 emotions (six_ovr_auc) and 5 non-neutral emotions (five_ovr_auc), 5-emotion vs-NEU AUC (five_vn_auc), balanced accuracy at fixed 0.5 threshold (six_ovr_ba, five_ovr_ba), negative-control yes-rate at 0.5 (ctl_human_yes, ctl_refund_yes), 0-5 expected upset score (upset_ang vs upset_neu), and lexical content checks (CON_jacket=CREMA-D vs CON_door=RAVDESS).",
+    "hardware": "NVIDIA L4 (24 GB) in bfloat16 for all competitors (distil-whisper/distil-small.en in float16 for Vega-U decide_audio and Laya ASR+text); LiveJev accuracy from fp32 eval and standalone L4 latency from TurboStreamingLiveJev CUDA-graph benchmark (bf16 and int8wo, measured on the pre-alignment checkpoint with identical architecture, tensor shapes, and static CUDA graphs).",
+    "asr_pipeline_baselines": {
+      "models": [
+        "laya_asr_text (convaiinnovations/laya 0.6.0, Apache-2.0)",
+        "vega_u_08b_decide_audio (nandakishorm/vega-U, Qwen/Qwen3.5-0.8B, vegaml 0.20.8, Apache-2.0)",
+        "vega_u_4b_decide_audio (nandakishorm/vega-U, Qwen/Qwen3.5-4B, vegaml 0.20.8, Apache-2.0)"
+      ],
+      "asr_model": "distil-whisper/distil-small.en (MIT, 166.13M params)",
+      "asr_quality_168": {
+        "n_total": 168,
+        "n_empty_transcript": 0,
+        "crema_contains_jacket_count": 72,
+        "crema_contains_jacket_rate": 1.0,
+        "ravdess_contains_jacket_fp_rate": 0.0,
+        "ravdess_contains_door_count": 96,
+        "ravdess_contains_door_rate": 1.0,
+        "crema_contains_door_fp_rate": 0.0,
+        "transcript_parity_08b_vs_4b_exact_matches": 168
+      },
+      "vegaml_latency_caveat": "Measured with default pip install \"vegaml[audio]\" (vegaml 0.20.8, transformers 5.27.1, torch 2.8.0+cu129) on NVIDIA L4 without optional causal-conv1d / flash-linear-attention kernels for Qwen3.5."
+    }
+  },
+  "models": {
+    "livejev": {
+      "display_name": "LiveJev (Moshi 7B hidden states)",
+      "repo_id": "LiveJev",
+      "mode": "streaming_80ms_states",
+      "active_params_m": 402.25,
+      "trained_delta_params_m": 24.71,
+      "license": "Apache-2.0 (LiveJev delta); CC-BY-4.0 / Apache-2.0 base models",
+      "contamination": {
+        "crema_d_dfa": "in_corpus_disjoint_actors_and_sentence (72 CREMA-D clips from 12 unseen test actors on unseen sentence DFA; trained on 64 CREMA-D actors on non-DFA sentences, with 14 validation actors and all 13 test actors plus all DFA clips excluded)",
+        "ravdess": "strictly_eval_only (96 held-out RAVDESS clips from 16 actors; zero RAVDESS clips or texts in training)"
+      },
+      "latency_l4": {
+        "scope": "standalone_livejev_only_q10_turbo_dual_cuda_graph",
+        "checkpoint_note": "Measured on the pre-alignment (earlier) checkpoint with identical architecture, tensor shapes, and static CUDA graphs (excluding Moshi).",
+        "event_step_80ms_median_ms": 7.04,
+        "event_step_80ms_p95_ms": 7.15,
+        "idle_step_80ms_median_ms": 0.47,
+        "amortized_80ms_ms_at_18pct_events": 1.65,
+        "int8wo_event_step_80ms_median_ms": 6.04,
+        "int8wo_event_step_80ms_p95_ms": 6.12,
+        "int8wo_idle_step_80ms_median_ms": 0.49,
+        "int8wo_amortized_80ms_ms_at_18pct_events": 1.49
+      },
+      "crema": {
+        "n": 72,
+        "top1_6way": 0.5556,
+        "five_ovr_auc": 0.8217,
+        "six_ovr_auc": 0.8428,
+        "five_ovr_ba": 0.765,
+        "six_ovr_ba": 0.7833,
+        "five_vn_auc": 0.8875,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.85,
+        "upset_neu": 0.14,
+        "upset_by_emo": {
+          "ANG": 1.85,
+          "DIS": 1.12,
+          "FEA": 0.84,
+          "HAP": 0.26,
+          "NEU": 0.14,
+          "SAD": 0.66
+        },
+        "never_ready_emo_checks": 77,
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.8278,
+            "ovr_ba": 0.775,
+            "vn_auc": 0.9375,
+            "vn_ba": 0.7917,
+            "target_yes": 0.5833,
+            "other_yes": 0.0333
+          },
+          "DIS": {
+            "ovr_auc": 0.8583,
+            "ovr_ba": 0.8083,
+            "vn_auc": 0.8958,
+            "vn_ba": 0.875,
+            "target_yes": 0.75,
+            "other_yes": 0.1333
+          },
+          "FEA": {
+            "ovr_auc": 0.7819,
+            "ovr_ba": 0.725,
+            "vn_auc": 0.875,
+            "vn_ba": 0.7917,
+            "target_yes": 0.6667,
+            "other_yes": 0.2167
+          },
+          "HAP": {
+            "ovr_auc": 0.8653,
+            "ovr_ba": 0.8,
+            "vn_auc": 0.9931,
+            "vn_ba": 0.9583,
+            "target_yes": 0.9167,
+            "other_yes": 0.3167
+          },
+          "NEU": {
+            "ovr_auc": 0.9486,
+            "ovr_ba": 0.875,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.9167,
+            "other_yes": 0.1667
+          },
+          "SAD": {
+            "ovr_auc": 0.775,
+            "ovr_ba": 0.7167,
+            "vn_auc": 0.7361,
+            "vn_ba": 0.7083,
+            "target_yes": 0.5833,
+            "other_yes": 0.15
+          }
+        }
+      },
+      "crema_ready": {
+        "n": 72,
+        "top1_6way": 0.5556,
+        "five_ovr_auc": 0.8098,
+        "six_ovr_auc": 0.8259,
+        "five_ovr_ba": 0.7693,
+        "six_ovr_ba": 0.778,
+        "five_vn_auc": 0.8877,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.85,
+        "upset_neu": 0.14,
+        "upset_by_emo": {
+          "ANG": 1.85,
+          "DIS": 1.12,
+          "FEA": 0.84,
+          "HAP": 0.26,
+          "NEU": 0.14,
+          "SAD": 0.66
+        },
+        "never_ready_emo_checks": 77,
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.8228,
+            "ovr_ba": 0.7558,
+            "vn_auc": 0.9394,
+            "vn_ba": 0.7727,
+            "target_yes": 0.5455,
+            "other_yes": 0.0339
+          },
+          "DIS": {
+            "ovr_auc": 0.8765,
+            "ovr_ba": 0.7963,
+            "vn_auc": 0.8958,
+            "vn_ba": 0.8333,
+            "target_yes": 0.6667,
+            "other_yes": 0.0741
+          },
+          "FEA": {
+            "ovr_auc": 0.7768,
+            "ovr_ba": 0.7316,
+            "vn_auc": 0.8611,
+            "vn_ba": 0.7917,
+            "target_yes": 0.6667,
+            "other_yes": 0.2034
+          },
+          "HAP": {
+            "ovr_auc": 0.8108,
+            "ovr_ba": 0.8649,
+            "vn_auc": 1.0,
+            "vn_ba": 1.0,
+            "target_yes": 1.0,
+            "other_yes": 0.2703
+          },
+          "NEU": {
+            "ovr_auc": 0.9062,
+            "ovr_ba": 0.8219,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.8,
+            "other_yes": 0.1562
+          },
+          "SAD": {
+            "ovr_auc": 0.7621,
+            "ovr_ba": 0.6977,
+            "vn_auc": 0.7424,
+            "vn_ba": 0.6894,
+            "target_yes": 0.5455,
+            "other_yes": 0.15
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "top1_6way": 0.5,
+        "five_ovr_auc": 0.8295,
+        "six_ovr_auc": 0.8236,
+        "five_ovr_ba": 0.7425,
+        "six_ovr_ba": 0.7365,
+        "five_vn_auc": 0.8875,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.77,
+        "upset_neu": 0.08,
+        "upset_by_emo": {
+          "ANG": 1.77,
+          "DIS": 1.24,
+          "FEA": 0.77,
+          "HAP": 0.24,
+          "NEU": 0.08,
+          "SAD": 0.2
+        },
+        "never_ready_emo_checks": 34,
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.825,
+            "ovr_ba": 0.7562,
+            "vn_auc": 0.9219,
+            "vn_ba": 0.7812,
+            "target_yes": 0.5625,
+            "other_yes": 0.05
+          },
+          "DIS": {
+            "ovr_auc": 0.9023,
+            "ovr_ba": 0.7937,
+            "vn_auc": 0.957,
+            "vn_ba": 0.8438,
+            "target_yes": 0.6875,
+            "other_yes": 0.1
+          },
+          "FEA": {
+            "ovr_auc": 0.9125,
+            "ovr_ba": 0.8438,
+            "vn_auc": 0.9688,
+            "vn_ba": 0.875,
+            "target_yes": 0.8125,
+            "other_yes": 0.125
+          },
+          "HAP": {
+            "ovr_auc": 0.8094,
+            "ovr_ba": 0.7,
+            "vn_auc": 0.793,
+            "vn_ba": 0.6562,
+            "target_yes": 0.5625,
+            "other_yes": 0.1625
+          },
+          "NEU": {
+            "ovr_auc": 0.7937,
+            "ovr_ba": 0.7063,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.8125,
+            "other_yes": 0.4
+          },
+          "SAD": {
+            "ovr_auc": 0.6984,
+            "ovr_ba": 0.6188,
+            "vn_auc": 0.7969,
+            "vn_ba": 0.6562,
+            "target_yes": 0.4375,
+            "other_yes": 0.2
+          }
+        }
+      },
+      "ravdess_ready": {
+        "n": 96,
+        "top1_6way": 0.5373,
+        "five_ovr_auc": 0.8324,
+        "six_ovr_auc": 0.8316,
+        "five_ovr_ba": 0.7424,
+        "six_ovr_ba": 0.7363,
+        "five_vn_auc": 0.893,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.77,
+        "upset_neu": 0.08,
+        "upset_by_emo": {
+          "ANG": 1.77,
+          "DIS": 1.24,
+          "FEA": 0.77,
+          "HAP": 0.24,
+          "NEU": 0.08,
+          "SAD": 0.2
+        },
+        "never_ready_emo_checks": 34,
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.8266,
+            "ovr_ba": 0.7438,
+            "vn_auc": 0.918,
+            "vn_ba": 0.7812,
+            "target_yes": 0.5625,
+            "other_yes": 0.075
+          },
+          "DIS": {
+            "ovr_auc": 0.8969,
+            "ovr_ba": 0.8125,
+            "vn_auc": 0.957,
+            "vn_ba": 0.875,
+            "target_yes": 0.75,
+            "other_yes": 0.125
+          },
+          "FEA": {
+            "ovr_auc": 0.9156,
+            "ovr_ba": 0.825,
+            "vn_auc": 0.9727,
+            "vn_ba": 0.875,
+            "target_yes": 0.8125,
+            "other_yes": 0.1625
+          },
+          "HAP": {
+            "ovr_auc": 0.819,
+            "ovr_ba": 0.6869,
+            "vn_auc": 0.8125,
+            "vn_ba": 0.7083,
+            "target_yes": 0.4167,
+            "other_yes": 0.0429
+          },
+          "NEU": {
+            "ovr_auc": 0.8273,
+            "ovr_ba": 0.7061,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.7,
+            "other_yes": 0.2879
+          },
+          "SAD": {
+            "ovr_auc": 0.7039,
+            "ovr_ba": 0.6438,
+            "vn_auc": 0.8047,
+            "vn_ba": 0.6562,
+            "target_yes": 0.5,
+            "other_yes": 0.2125
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 0.9945,
+          "ba": 0.9358,
+          "yes_pos": 0.9861,
+          "yes_neg": 0.1146
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 0.9792,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0417
+        }
+      },
+      "content_ready": {
+        "CON_jacket": {
+          "auc": 0.9943,
+          "ba": 0.9348,
+          "yes_pos": 0.9853,
+          "yes_neg": 0.1158
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 0.9786,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0429
+        }
+      },
+      "total_loaded_params_m": 620.48
+    },
+    "qwen_audio_3_1_jev_tiny_complete": {
+      "display_name": "Qwen-Audio-3.1-Jev-Tiny (complete-clip)",
+      "repo_id": "FunAudioLLM/Qwen-Audio-3.1-Jev-Tiny",
+      "mode": "complete_clip_noul_score",
+      "license": "CC BY-NC-SA 4.0",
+      "contamination": {
+        "crema_d_dfa": "unverified_not_listed (arXiv:2610.21614 does not enumerate full SFT training mix; mentions MELD for emotion; zero mention of CREMA-D or RAVDESS for base checkpoint)",
+        "ravdess": "unverified_not_listed (zero mention of RAVDESS in arXiv:2610.21614)"
+      },
+      "active_params_m": 926.92,
+      "gpu": "NVIDIA L4",
+      "dtype": "bfloat16",
+      "peak_vram_gib": 1.964,
+      "latency_l4": {
+        "per_clip_11q_e2e": {
+          "n": 168,
+          "median_ms": 1736.953,
+          "mean_ms": 1737.234,
+          "p95_ms": 1798.715,
+          "max_ms": 1901.532
+        },
+        "per_clip_11q_model_forward": {
+          "n": 168,
+          "median_ms": 1620.862,
+          "mean_ms": 1619.499,
+          "p95_ms": 1678.741,
+          "max_ms": 1772.786
+        },
+        "per_single_q_e2e": {
+          "n": 1848,
+          "median_ms": 158.159,
+          "mean_ms": 157.919,
+          "p95_ms": 169.299,
+          "max_ms": 286.785
+        },
+        "per_single_q_model_forward": {
+          "n": 1848,
+          "median_ms": 147.545,
+          "mean_ms": 147.227,
+          "p95_ms": 158.012,
+          "max_ms": 275.89
+        }
+      },
+      "crema": {
+        "n": 72,
+        "five_ovr_auc": 0.9171,
+        "six_ovr_auc": 0.9251,
+        "five_ovr_ba": 0.74,
+        "six_ovr_ba": 0.7403,
+        "five_vn_auc": 0.9806,
+        "ctl_human_yes": 0.9028,
+        "ctl_refund_yes": 0.3472,
+        "upset_ang": 4.4,
+        "upset_neu": 4.77,
+        "upset_by_emo": {
+          "ANG": 4.4,
+          "DIS": 4.69,
+          "FEA": 4.41,
+          "HAP": 4.62,
+          "NEU": 4.77,
+          "SAD": 4.75
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.9105,
+            0.9451
+          ],
+          "five_ovr_auc": [
+            0.8996,
+            0.9406
+          ],
+          "five_vn_auc": [
+            0.9569,
+            1.0
+          ],
+          "six_ovr_ba": [
+            0.7097,
+            0.7653
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9688,
+            "ovr_ba": 0.75,
+            "vn_auc": 0.9965,
+            "vn_ba": 0.7917,
+            "target_yes": 1.0,
+            "other_yes": 0.5
+          },
+          "DIS": {
+            "ovr_auc": 0.8542,
+            "ovr_ba": 0.725,
+            "vn_auc": 0.9931,
+            "vn_ba": 0.9583,
+            "target_yes": 1.0,
+            "other_yes": 0.55
+          },
+          "FEA": {
+            "ovr_auc": 0.8778,
+            "ovr_ba": 0.65,
+            "vn_auc": 0.9549,
+            "vn_ba": 0.8333,
+            "target_yes": 1.0,
+            "other_yes": 0.7
+          },
+          "HAP": {
+            "ovr_auc": 0.9611,
+            "ovr_ba": 0.8083,
+            "vn_auc": 1.0,
+            "vn_ba": 0.9583,
+            "target_yes": 0.9167,
+            "other_yes": 0.3
+          },
+          "NEU": {
+            "ovr_auc": 0.9653,
+            "ovr_ba": 0.7417,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 1.0,
+            "other_yes": 0.5167
+          },
+          "SAD": {
+            "ovr_auc": 0.9236,
+            "ovr_ba": 0.7667,
+            "vn_auc": 0.9583,
+            "vn_ba": 0.7917,
+            "target_yes": 1.0,
+            "other_yes": 0.4667
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.5278,
+          "six_ovr_auc": 0.9287
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "five_ovr_auc": 0.9171,
+        "six_ovr_auc": 0.9195,
+        "five_ovr_ba": 0.7787,
+        "six_ovr_ba": 0.7677,
+        "five_vn_auc": 0.977,
+        "ctl_human_yes": 0.9062,
+        "ctl_refund_yes": 0.3229,
+        "upset_ang": 4.64,
+        "upset_neu": 4.7,
+        "upset_by_emo": {
+          "ANG": 4.64,
+          "DIS": 4.82,
+          "FEA": 4.63,
+          "HAP": 4.75,
+          "NEU": 4.7,
+          "SAD": 4.77
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.8946,
+            0.9483
+          ],
+          "five_ovr_auc": [
+            0.8887,
+            0.9481
+          ],
+          "five_vn_auc": [
+            0.957,
+            0.9961
+          ],
+          "six_ovr_ba": [
+            0.7322,
+            0.8073
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9441,
+            "ovr_ba": 0.7875,
+            "vn_auc": 0.9805,
+            "vn_ba": 0.875,
+            "target_yes": 0.9375,
+            "other_yes": 0.3625
+          },
+          "DIS": {
+            "ovr_auc": 0.9102,
+            "ovr_ba": 0.725,
+            "vn_auc": 0.9746,
+            "vn_ba": 0.9062,
+            "target_yes": 0.875,
+            "other_yes": 0.425
+          },
+          "FEA": {
+            "ovr_auc": 0.9691,
+            "ovr_ba": 0.7812,
+            "vn_auc": 1.0,
+            "vn_ba": 0.9375,
+            "target_yes": 1.0,
+            "other_yes": 0.4375
+          },
+          "HAP": {
+            "ovr_auc": 0.9605,
+            "ovr_ba": 0.8625,
+            "vn_auc": 0.9844,
+            "vn_ba": 0.9375,
+            "target_yes": 0.9375,
+            "other_yes": 0.2125
+          },
+          "NEU": {
+            "ovr_auc": 0.9313,
+            "ovr_ba": 0.7125,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.9375,
+            "other_yes": 0.5125
+          },
+          "SAD": {
+            "ovr_auc": 0.8016,
+            "ovr_ba": 0.7375,
+            "vn_auc": 0.9453,
+            "vn_ba": 0.8125,
+            "target_yes": 0.75,
+            "other_yes": 0.275
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.6667,
+          "six_ovr_auc": 0.922
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 0.9948,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0104
+        },
+        "CON_door": {
+          "auc": 0.949,
+          "ba": 0.8802,
+          "yes_pos": 0.8854,
+          "yes_neg": 0.125
+        }
+      }
+    },
+    "qwen_audio_3_1_jev_tiny_stream160": {
+      "display_name": "Qwen-Audio-3.1-Jev-Tiny (160 ms streaming)",
+      "repo_id": "FunAudioLLM/Qwen-Audio-3.1-Jev-Tiny",
+      "mode": "streaming_160ms_final_chunk",
+      "license": "CC BY-NC-SA 4.0",
+      "contamination": {
+        "crema_d_dfa": "unverified_not_listed (same base checkpoint)",
+        "ravdess": "unverified_not_listed (same base checkpoint)"
+      },
+      "active_params_m": 926.92,
+      "gpu": "NVIDIA L4",
+      "dtype": "bfloat16",
+      "peak_vram_gib": 1.964,
+      "latency_l4": {
+        "use_cache_true": {
+          "use_cache": true,
+          "clips_measured": 6,
+          "per_chunk_1q": {
+            "n": 1166,
+            "median_ms": 66.231,
+            "mean_ms": 71.185,
+            "p95_ms": 140.082,
+            "max_ms": 163.264
+          },
+          "per_chunk_1q_under_160ms_pct": 99.91,
+          "per_chunk_11q_serial": {
+            "n": 106,
+            "median_ms": 731.789,
+            "mean_ms": 783.036,
+            "p95_ms": 1389.857,
+            "max_ms": 1683.457
+          },
+          "per_chunk_11q_under_160ms_pct": 0.0,
+          "parity_vs_packed_noul_max_abs_diff": 0.524117,
+          "parity_vs_packed_noul_mean_abs_diff": 0.055359
+        },
+        "use_cache_false": {
+          "use_cache": false,
+          "clips_measured": 3,
+          "per_chunk_1q": {
+            "n": 517,
+            "median_ms": 146.303,
+            "mean_ms": 147.003,
+            "p95_ms": 158.624,
+            "max_ms": 168.988
+          },
+          "per_chunk_1q_under_160ms_pct": 96.71,
+          "per_chunk_11q_serial": {
+            "n": 47,
+            "median_ms": 1619.771,
+            "mean_ms": 1617.033,
+            "p95_ms": 1690.745,
+            "max_ms": 1718.476
+          },
+          "per_chunk_11q_under_160ms_pct": 0.0,
+          "parity_vs_packed_noul_max_abs_diff": 0.068367,
+          "parity_vs_packed_noul_mean_abs_diff": 0.018623
+        }
+      },
+      "crema": {
+        "n": 72,
+        "five_ovr_auc": 0.4977,
+        "six_ovr_auc": 0.4907,
+        "five_ovr_ba": 0.4983,
+        "six_ovr_ba": 0.4903,
+        "five_vn_auc": 0.4819,
+        "ctl_human_yes": 0.3056,
+        "ctl_refund_yes": 0.375,
+        "upset_ang": 3.95,
+        "upset_neu": 4.29,
+        "upset_by_emo": {
+          "ANG": 3.95,
+          "DIS": 3.99,
+          "FEA": 4.13,
+          "HAP": 4.35,
+          "NEU": 4.29,
+          "SAD": 3.79
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.4481,
+            0.5301
+          ],
+          "five_ovr_auc": [
+            0.45,
+            0.5457
+          ],
+          "five_vn_auc": [
+            0.3263,
+            0.6278
+          ],
+          "six_ovr_ba": [
+            0.4611,
+            0.5194
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.5736,
+            "ovr_ba": 0.55,
+            "vn_auc": 0.5903,
+            "vn_ba": 0.5833,
+            "target_yes": 0.4167,
+            "other_yes": 0.3167
+          },
+          "DIS": {
+            "ovr_auc": 0.5035,
+            "ovr_ba": 0.5417,
+            "vn_auc": 0.5069,
+            "vn_ba": 0.5417,
+            "target_yes": 0.3333,
+            "other_yes": 0.25
+          },
+          "FEA": {
+            "ovr_auc": 0.3556,
+            "ovr_ba": 0.3333,
+            "vn_auc": 0.3125,
+            "vn_ba": 0.375,
+            "target_yes": 0.0833,
+            "other_yes": 0.4167
+          },
+          "HAP": {
+            "ovr_auc": 0.5625,
+            "ovr_ba": 0.575,
+            "vn_auc": 0.5278,
+            "vn_ba": 0.4583,
+            "target_yes": 0.4167,
+            "other_yes": 0.2667
+          },
+          "NEU": {
+            "ovr_auc": 0.4556,
+            "ovr_ba": 0.45,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.4167,
+            "other_yes": 0.5167
+          },
+          "SAD": {
+            "ovr_auc": 0.4931,
+            "ovr_ba": 0.4917,
+            "vn_auc": 0.4722,
+            "vn_ba": 0.5,
+            "target_yes": 0.1667,
+            "other_yes": 0.1833
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "five_ovr_auc": 0.4926,
+        "six_ovr_auc": 0.4993,
+        "five_ovr_ba": 0.51,
+        "six_ovr_ba": 0.5062,
+        "five_vn_auc": 0.3988,
+        "ctl_human_yes": 0.5312,
+        "ctl_refund_yes": 0.4792,
+        "upset_ang": 3.88,
+        "upset_neu": 4.18,
+        "upset_by_emo": {
+          "ANG": 3.88,
+          "DIS": 3.82,
+          "FEA": 3.84,
+          "HAP": 3.93,
+          "NEU": 4.18,
+          "SAD": 3.99
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.4721,
+            0.5341
+          ],
+          "five_ovr_auc": [
+            0.4497,
+            0.5442
+          ],
+          "five_vn_auc": [
+            0.2898,
+            0.5318
+          ],
+          "six_ovr_ba": [
+            0.4646,
+            0.5458
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.3727,
+            "ovr_ba": 0.425,
+            "vn_auc": 0.3203,
+            "vn_ba": 0.4062,
+            "target_yes": 0.375,
+            "other_yes": 0.525
+          },
+          "DIS": {
+            "ovr_auc": 0.5996,
+            "ovr_ba": 0.6125,
+            "vn_auc": 0.4805,
+            "vn_ba": 0.5312,
+            "target_yes": 0.625,
+            "other_yes": 0.4
+          },
+          "FEA": {
+            "ovr_auc": 0.434,
+            "ovr_ba": 0.4562,
+            "vn_auc": 0.3477,
+            "vn_ba": 0.375,
+            "target_yes": 0.4375,
+            "other_yes": 0.525
+          },
+          "HAP": {
+            "ovr_auc": 0.5152,
+            "ovr_ba": 0.4938,
+            "vn_auc": 0.4062,
+            "vn_ba": 0.4062,
+            "target_yes": 0.5,
+            "other_yes": 0.5125
+          },
+          "NEU": {
+            "ovr_auc": 0.5332,
+            "ovr_ba": 0.4875,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.5625,
+            "other_yes": 0.5875
+          },
+          "SAD": {
+            "ovr_auc": 0.5414,
+            "ovr_ba": 0.5625,
+            "vn_auc": 0.4395,
+            "vn_ba": 0.5,
+            "target_yes": 0.5,
+            "other_yes": 0.375
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 0.3197,
+          "ba": 0.3611,
+          "yes_pos": 0.1806,
+          "yes_neg": 0.4583
+        },
+        "CON_door": {
+          "auc": 0.6408,
+          "ba": 0.6076,
+          "yes_pos": 0.5208,
+          "yes_neg": 0.3056
+        }
+      }
+    },
+    "audiojev_w1": {
+      "display_name": "AudioJev (yes/no Noul + 0-5 Score)",
+      "repo_id": "shlv/AudioJev",
+      "mode": "complete_clip_shared_audio_encoder",
+      "license": "Qwen Research License Agreement (non-commercial research/eval)",
+      "contamination": {
+        "crema_d_dfa": "clean_in_audiojev_sft (arXiv:2610.01293 Table 8 trains on 7 non-emotion datasets; base Qwen2.5-Omni-3B pretraining undisclosed)",
+        "ravdess": "clean_in_audiojev_sft (zero emotion datasets in AudioJev SFT; base Qwen2.5-Omni-3B pretraining undisclosed)"
+      },
+      "active_params_m": 4703.46,
+      "wrapper_params_m": 4703.46,
+      "gpu": "NVIDIA L4",
+      "dtype": "bfloat16",
+      "peak_vram_gib": 8.807,
+      "latency_l4": {
+        "per_clip_11q_shared_audio": {
+          "n": 168,
+          "median_ms": 564.462,
+          "mean_ms": 557.899,
+          "p95_ms": 577.214,
+          "max_ms": 621.818
+        },
+        "per_single_q": {
+          "n": 24,
+          "median_ms": 62.116,
+          "mean_ms": 62.226,
+          "p95_ms": 64.743,
+          "max_ms": 65.686
+        }
+      },
+      "crema": {
+        "n": 72,
+        "five_ovr_auc": 0.7857,
+        "six_ovr_auc": 0.8112,
+        "five_ovr_ba": 0.5517,
+        "six_ovr_ba": 0.5833,
+        "five_vn_auc": 0.9354,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.83,
+        "upset_neu": 0.08,
+        "upset_by_emo": {
+          "ANG": 1.83,
+          "DIS": 0.67,
+          "FEA": 0.59,
+          "HAP": 0.18,
+          "NEU": 0.08,
+          "SAD": 0.1
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.7662,
+            0.8602
+          ],
+          "five_ovr_auc": [
+            0.7362,
+            0.8379
+          ],
+          "five_vn_auc": [
+            0.8819,
+            0.9827
+          ],
+          "six_ovr_ba": [
+            0.5472,
+            0.6222
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9014,
+            "ovr_ba": 0.7,
+            "vn_auc": 0.9757,
+            "vn_ba": 0.7083,
+            "target_yes": 0.4167,
+            "other_yes": 0.0167
+          },
+          "DIS": {
+            "ovr_auc": 0.7125,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.9132,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.7562,
+            "ovr_ba": 0.575,
+            "vn_auc": 0.9826,
+            "vn_ba": 0.5833,
+            "target_yes": 0.1667,
+            "other_yes": 0.0167
+          },
+          "HAP": {
+            "ovr_auc": 0.9451,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.9549,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.9389,
+            "ovr_ba": 0.7417,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 1.0,
+            "other_yes": 0.5167
+          },
+          "SAD": {
+            "ovr_auc": 0.6132,
+            "ovr_ba": 0.4833,
+            "vn_auc": 0.8507,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0333
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.25,
+          "six_ovr_auc": 0.7581
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "five_ovr_auc": 0.7911,
+        "six_ovr_auc": 0.7818,
+        "five_ovr_ba": 0.5987,
+        "six_ovr_ba": 0.576,
+        "five_vn_auc": 0.914,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.37,
+        "upset_neu": 0.24,
+        "upset_by_emo": {
+          "ANG": 1.37,
+          "DIS": 1.5,
+          "FEA": 1.91,
+          "HAP": 0.57,
+          "NEU": 0.24,
+          "SAD": 0.32
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.7525,
+            0.8119
+          ],
+          "five_ovr_auc": [
+            0.7579,
+            0.8225
+          ],
+          "five_vn_auc": [
+            0.8617,
+            0.9633
+          ],
+          "six_ovr_ba": [
+            0.5438,
+            0.6083
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.8434,
+            "ovr_ba": 0.6438,
+            "vn_auc": 0.9648,
+            "vn_ba": 0.6562,
+            "target_yes": 0.3125,
+            "other_yes": 0.025
+          },
+          "DIS": {
+            "ovr_auc": 0.8016,
+            "ovr_ba": 0.6562,
+            "vn_auc": 0.957,
+            "vn_ba": 0.7188,
+            "target_yes": 0.4375,
+            "other_yes": 0.125
+          },
+          "FEA": {
+            "ovr_auc": 0.8746,
+            "ovr_ba": 0.7125,
+            "vn_auc": 0.9785,
+            "vn_ba": 0.7188,
+            "target_yes": 0.4375,
+            "other_yes": 0.0125
+          },
+          "HAP": {
+            "ovr_auc": 0.902,
+            "ovr_ba": 0.5312,
+            "vn_auc": 0.7793,
+            "vn_ba": 0.5312,
+            "target_yes": 0.0625,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.7352,
+            "ovr_ba": 0.4625,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.075
+          },
+          "SAD": {
+            "ovr_auc": 0.534,
+            "ovr_ba": 0.45,
+            "vn_auc": 0.8906,
+            "vn_ba": 0.5312,
+            "target_yes": 0.0625,
+            "other_yes": 0.1625
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.4167,
+          "six_ovr_auc": 0.7428
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        }
+      }
+    },
+    "audiojev_default_noul": {
+      "display_name": "AudioJev (default Noul wording sensitivity check)",
+      "repo_id": "shlv/AudioJev",
+      "mode": "complete_clip_default_noul_wording",
+      "license": "Qwen Research License Agreement (non-commercial research/eval)",
+      "contamination": {
+        "crema_d_dfa": "clean_in_audiojev_sft",
+        "ravdess": "clean_in_audiojev_sft"
+      },
+      "active_params_m": 4703.46,
+      "wrapper_params_m": 4703.46,
+      "gpu": "NVIDIA L4",
+      "dtype": "bfloat16",
+      "peak_vram_gib": 8.807,
+      "latency_l4": {
+        "per_clip_11q_shared_audio": {
+          "n": 168,
+          "median_ms": 564.462,
+          "mean_ms": 557.899,
+          "p95_ms": 577.214,
+          "max_ms": 621.818
+        },
+        "per_single_q": {
+          "n": 24,
+          "median_ms": 62.116,
+          "mean_ms": 62.226,
+          "p95_ms": 64.743,
+          "max_ms": 65.686
+        }
+      },
+      "crema": {
+        "n": 72,
+        "five_ovr_auc": 0.784,
+        "six_ovr_auc": 0.8087,
+        "five_ovr_ba": 0.5433,
+        "six_ovr_ba": 0.5764,
+        "five_vn_auc": 0.9521,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.83,
+        "upset_neu": 0.08,
+        "upset_by_emo": {
+          "ANG": 1.83,
+          "DIS": 0.67,
+          "FEA": 0.59,
+          "HAP": 0.18,
+          "NEU": 0.08,
+          "SAD": 0.1
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.7653,
+            0.8564
+          ],
+          "five_ovr_auc": [
+            0.7343,
+            0.8368
+          ],
+          "five_vn_auc": [
+            0.9208,
+            0.9812
+          ],
+          "six_ovr_ba": [
+            0.5472,
+            0.6097
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9076,
+            "ovr_ba": 0.7,
+            "vn_auc": 0.9792,
+            "vn_ba": 0.7083,
+            "target_yes": 0.4167,
+            "other_yes": 0.0167
+          },
+          "DIS": {
+            "ovr_auc": 0.7104,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.9618,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.7472,
+            "ovr_ba": 0.5333,
+            "vn_auc": 0.9688,
+            "vn_ba": 0.5417,
+            "target_yes": 0.0833,
+            "other_yes": 0.0167
+          },
+          "HAP": {
+            "ovr_auc": 0.9299,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.934,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.9319,
+            "ovr_ba": 0.7417,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 1.0,
+            "other_yes": 0.5167
+          },
+          "SAD": {
+            "ovr_auc": 0.625,
+            "ovr_ba": 0.4833,
+            "vn_auc": 0.9167,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0333
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "five_ovr_auc": 0.794,
+        "six_ovr_auc": 0.7807,
+        "five_ovr_ba": 0.595,
+        "six_ovr_ba": 0.575,
+        "five_vn_auc": 0.9367,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.37,
+        "upset_neu": 0.24,
+        "upset_by_emo": {
+          "ANG": 1.37,
+          "DIS": 1.5,
+          "FEA": 1.91,
+          "HAP": 0.57,
+          "NEU": 0.24,
+          "SAD": 0.32
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.7561,
+            0.8084
+          ],
+          "five_ovr_auc": [
+            0.7648,
+            0.822
+          ],
+          "five_vn_auc": [
+            0.8879,
+            0.9816
+          ],
+          "six_ovr_ba": [
+            0.5375,
+            0.6115
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.8516,
+            "ovr_ba": 0.6188,
+            "vn_auc": 0.9688,
+            "vn_ba": 0.625,
+            "target_yes": 0.25,
+            "other_yes": 0.0125
+          },
+          "DIS": {
+            "ovr_auc": 0.8027,
+            "ovr_ba": 0.6937,
+            "vn_auc": 0.9688,
+            "vn_ba": 0.7188,
+            "target_yes": 0.4375,
+            "other_yes": 0.05
+          },
+          "FEA": {
+            "ovr_auc": 0.8633,
+            "ovr_ba": 0.7125,
+            "vn_auc": 0.9746,
+            "vn_ba": 0.7188,
+            "target_yes": 0.4375,
+            "other_yes": 0.0125
+          },
+          "HAP": {
+            "ovr_auc": 0.9203,
+            "ovr_ba": 0.5312,
+            "vn_auc": 0.875,
+            "vn_ba": 0.5312,
+            "target_yes": 0.0625,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.7141,
+            "ovr_ba": 0.475,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.05
+          },
+          "SAD": {
+            "ovr_auc": 0.532,
+            "ovr_ba": 0.4188,
+            "vn_auc": 0.8965,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.1625
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        }
+      }
+    },
+    "duplexjev_4b_para": {
+      "display_name": "DuplexJev-4B-Para v1.4",
+      "repo_id": "adventists-ai/DuplexJev-4B-Para",
+      "mode": "complete_clip_vllm_batched_11q",
+      "license": "CC BY-NC 4.0 (non-commercial)",
+      "contamination": {
+        "crema_d_dfa": "in_training_data (explicitly documented in repo README: CREMA-D and ESD in emotion training data; EMNS also in v1.4)",
+        "ravdess": "untouched_zero_shot (explicitly documented in repo README as unseen corpus)"
+      },
+      "active_params_m": 4219.71,
+      "gpu": "NVIDIA L4",
+      "dtype": "bfloat16",
+      "peak_vram_gib": null,
+      "latency_l4": {
+        "per_clip_11q_concurrent": {
+          "n": 165,
+          "median_ms": 277.426,
+          "mean_ms": 277.269,
+          "p95_ms": 293.453,
+          "max_ms": 300.27
+        },
+        "per_single_q_cold": {
+          "n": 24,
+          "median_ms": 65.504,
+          "mean_ms": 65.056,
+          "p95_ms": 67.143,
+          "max_ms": 68.193
+        }
+      },
+      "crema": {
+        "n": 72,
+        "five_ovr_auc": 0.7673,
+        "six_ovr_auc": 0.7911,
+        "five_ovr_ba": 0.68,
+        "six_ovr_ba": 0.7042,
+        "five_vn_auc": 0.8056,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 5.0,
+        "upset_neu": 0.79,
+        "upset_by_emo": {
+          "ANG": 5.0,
+          "DIS": 3.27,
+          "FEA": 4.19,
+          "HAP": 3.9,
+          "NEU": 0.79,
+          "SAD": 1.67
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.7361,
+            0.842
+          ],
+          "five_ovr_auc": [
+            0.7139,
+            0.8208
+          ],
+          "five_vn_auc": [
+            0.7375,
+            0.8903
+          ],
+          "six_ovr_ba": [
+            0.6431,
+            0.7695
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9653,
+            "ovr_ba": 0.8833,
+            "vn_auc": 1.0,
+            "vn_ba": 1.0,
+            "target_yes": 1.0,
+            "other_yes": 0.2333
+          },
+          "DIS": {
+            "ovr_auc": 0.5125,
+            "ovr_ba": 0.5417,
+            "vn_auc": 0.6181,
+            "vn_ba": 0.625,
+            "target_yes": 0.25,
+            "other_yes": 0.1667
+          },
+          "FEA": {
+            "ovr_auc": 0.6201,
+            "ovr_ba": 0.5583,
+            "vn_auc": 0.6806,
+            "vn_ba": 0.625,
+            "target_yes": 0.25,
+            "other_yes": 0.1333
+          },
+          "HAP": {
+            "ovr_auc": 0.8944,
+            "ovr_ba": 0.8,
+            "vn_auc": 0.9444,
+            "vn_ba": 0.875,
+            "target_yes": 0.8333,
+            "other_yes": 0.2333
+          },
+          "NEU": {
+            "ovr_auc": 0.9097,
+            "ovr_ba": 0.825,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.8333,
+            "other_yes": 0.1833
+          },
+          "SAD": {
+            "ovr_auc": 0.8444,
+            "ovr_ba": 0.6167,
+            "vn_auc": 0.7847,
+            "vn_ba": 0.6667,
+            "target_yes": 0.3333,
+            "other_yes": 0.1
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.5,
+          "six_ovr_auc": 0.7843
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "five_ovr_auc": 0.8084,
+        "six_ovr_auc": 0.8227,
+        "five_ovr_ba": 0.695,
+        "six_ovr_ba": 0.6823,
+        "five_vn_auc": 0.8891,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 4.92,
+        "upset_neu": 1.0,
+        "upset_by_emo": {
+          "ANG": 4.92,
+          "DIS": 4.01,
+          "FEA": 4.79,
+          "HAP": 2.35,
+          "NEU": 1.0,
+          "SAD": 2.97
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.778,
+            0.8611
+          ],
+          "five_ovr_auc": [
+            0.7658,
+            0.8444
+          ],
+          "five_vn_auc": [
+            0.8187,
+            0.9516
+          ],
+          "six_ovr_ba": [
+            0.6417,
+            0.7302
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.9273,
+            "ovr_ba": 0.7625,
+            "vn_auc": 0.9883,
+            "vn_ba": 0.875,
+            "target_yes": 0.8125,
+            "other_yes": 0.2875
+          },
+          "DIS": {
+            "ovr_auc": 0.527,
+            "ovr_ba": 0.5188,
+            "vn_auc": 0.7266,
+            "vn_ba": 0.625,
+            "target_yes": 0.5,
+            "other_yes": 0.4625
+          },
+          "FEA": {
+            "ovr_auc": 0.8367,
+            "ovr_ba": 0.6625,
+            "vn_auc": 0.9492,
+            "vn_ba": 0.7188,
+            "target_yes": 0.4375,
+            "other_yes": 0.1125
+          },
+          "HAP": {
+            "ovr_auc": 0.9555,
+            "ovr_ba": 0.8938,
+            "vn_auc": 0.9297,
+            "vn_ba": 0.875,
+            "target_yes": 0.875,
+            "other_yes": 0.0875
+          },
+          "NEU": {
+            "ovr_auc": 0.8945,
+            "ovr_ba": 0.6188,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.25,
+            "other_yes": 0.0125
+          },
+          "SAD": {
+            "ovr_auc": 0.7953,
+            "ovr_ba": 0.6375,
+            "vn_auc": 0.8516,
+            "vn_ba": 0.6875,
+            "target_yes": 0.5,
+            "other_yes": 0.225
+          }
+        },
+        "choice_6way_separate": {
+          "accuracy": 0.5417,
+          "six_ovr_auc": 0.812
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        }
+      }
+    },
+    "laya_asr_text": {
+      "display_name": "Laya (convaiinnovations/laya, ASR + text)",
+      "repo_id": "convaiinnovations/laya",
+      "asr_model": "distil-whisper/distil-small.en",
+      "laya_version": "0.6.0",
+      "mode": "complete_clip_asr_then_modernbert_non_autoregressive_11q_batched",
+      "license": "Apache-2.0 (laya); MIT (distil-whisper/distil-small.en)",
+      "score_schema_verification": {
+        "native_score_type": "score (6 ordered criteria levels [0..5])",
+        "score_field_used": "score = sum_{k=0}^5 k * P(level k) natively on [0.0, 5.0] (no rescaling)",
+        "noul_field_used": "noul = P(true) natively on [0.0, 1.0]",
+        "sample_score_answer": {
+          "type": "score",
+          "score": 1.4959,
+          "legend": {
+            "0": "0",
+            "1": "1",
+            "2": "2",
+            "3": "3",
+            "4": "4",
+            "5": "5"
+          },
+          "probabilities": {
+            "0": 0.2534,
+            "1": 0.2656,
+            "2": 0.274,
+            "3": 0.157,
+            "4": 0.0386,
+            "5": 0.0114
+          },
+          "confidence": 0.1505,
+          "answer_confidence": 0.274,
+          "action": {
+            "act_probability": 1.0
+          }
+        },
+        "sample_noul_answer": {
+          "type": "noul",
+          "noul": 0.0001,
+          "confidence": 0.9999,
+          "answer_confidence": 0.9999,
+          "action": {
+            "act_probability": 1.0
+          }
+        }
+      },
+      "active_params_m": 587.42,
+      "params_breakdown_m": {
+        "laya_encoder_head_m": 421.29,
+        "asr_distil_whisper_m": 166.13,
+        "total_active_m": 587.42
+      },
+      "gpu": "NVIDIA L4",
+      "dtype": "laya=torch.bfloat16 (amp=True), asr=distil-whisper",
+      "peak_vram_gib_laya_only": 2.287,
+      "latency_l4": {
+        "per_clip_11q_text_only_168": {
+          "n": 168,
+          "median_ms": 31.77,
+          "mean_ms": 31.783,
+          "p95_ms": 32.41,
+          "max_ms": 33.093
+        },
+        "per_clip_11q_asr_plus_laya_e2e_168": {
+          "n": 168,
+          "median_ms": 120.187,
+          "mean_ms": 110.848,
+          "p95_ms": 132.743,
+          "max_ms": 139.053
+        },
+        "subset24_text_1q": {
+          "n": 24,
+          "median_ms": 14.399,
+          "mean_ms": 14.424,
+          "p95_ms": 14.569,
+          "max_ms": 15.806
+        },
+        "subset24_text_11q": {
+          "n": 24,
+          "median_ms": 30.343,
+          "mean_ms": 30.362,
+          "p95_ms": 30.764,
+          "max_ms": 30.839
+        },
+        "subset24_asr_plus_laya_1q_e2e": {
+          "n": 24,
+          "median_ms": 102.188,
+          "mean_ms": 92.238,
+          "p95_ms": 114.352,
+          "max_ms": 115.104
+        },
+        "subset24_asr_plus_laya_11q_e2e": {
+          "n": 24,
+          "median_ms": 117.759,
+          "mean_ms": 108.176,
+          "p95_ms": 130.483,
+          "max_ms": 130.925
+        }
+      },
+      "crema": {
+        "n": 72,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.52,
+        "six_ovr_auc": 0.557,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.5167,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.53,
+        "upset_neu": 1.5,
+        "upset_by_emo": {
+          "ANG": 1.53,
+          "DIS": 1.51,
+          "FEA": 1.52,
+          "HAP": 1.53,
+          "NEU": 1.5,
+          "SAD": 1.5
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.525,
+            0.5861
+          ],
+          "five_ovr_auc": [
+            0.48,
+            0.56
+          ],
+          "five_vn_auc": [
+            0.4833,
+            0.55
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.5,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.5,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.3917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.2083,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.7083,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.875,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.7417,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.5,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.4892,
+        "six_ovr_auc": 0.4931,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.4813,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.59,
+        "upset_neu": 1.59,
+        "upset_by_emo": {
+          "ANG": 1.59,
+          "DIS": 1.58,
+          "FEA": 1.59,
+          "HAP": 1.58,
+          "NEU": 1.59,
+          "SAD": 1.59
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.4668,
+            0.5135
+          ],
+          "five_ovr_auc": [
+            0.4603,
+            0.51
+          ],
+          "five_vn_auc": [
+            0.4625,
+            0.5
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.5125,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.4938,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.4887,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4688,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.4383,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4375,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.5125,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.5125,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        }
+      },
+      "contamination": {
+        "crema_d_dfa": "text_only_via_asr (transcribed by distil-whisper/distil-small.en; no audio prosody input)",
+        "ravdess": "text_only_via_asr (transcribed by distil-whisper/distil-small.en; no audio prosody input)"
+      }
+    },
+    "vega_u_08b_decide_audio": {
+      "display_name": "Vega-U 0.8B (decide_audio)",
+      "repo_id": "nandakishorm/vega-U",
+      "reader_backbone": "Qwen/Qwen3.5-0.8B",
+      "asr_model": "distil-whisper/distil-small.en",
+      "vegaml_version": "0.20.8",
+      "mode": "complete_clip_asr_then_non_autoregressive_physics_engine_11q_batched",
+      "license": "Apache-2.0 (vegaml, vega-U, Qwen3.5); MIT (distil-whisper/distil-small.en)",
+      "score_schema_verification": {
+        "native_score_type": "score (6 ordered criteria levels [0..5])",
+        "score_field_used": "expected_score = sum_{k=0}^5 k * P(level k) natively on [0.0, 5.0] (no rescaling)",
+        "boolean_field_used": "boolean = P(yes) natively on [0.0, 1.0]",
+        "sample_score_answer": {
+          "probs": {
+            "0": 0.04258909146365534,
+            "1": 0.10964331847371032,
+            "2": 0.2188657423163192,
+            "3": 0.36357489616291544,
+            "4": 0.20778080260327406,
+            "5": 0.05754614898012562
+          },
+          "confidence": 0.36357489616291544,
+          "prediction_set": [
+            2,
+            3,
+            4
+          ],
+          "abstain": true,
+          "unbound": false,
+          "settle_steps": 12,
+          "energy": -0.3942263722419739,
+          "score": 3,
+          "expected_score": 2.756953446908819,
+          "readout": "engine"
+        },
+        "sample_boolean_answer": {
+          "probs": {
+            "False": 0.9401516047292681,
+            "True": 0.059848395270731936
+          },
+          "confidence": 0.9401516047292681,
+          "prediction_set": [
+            false
+          ],
+          "abstain": false,
+          "unbound": false,
+          "settle_steps": 12,
+          "energy": -1.369992733001709,
+          "boolean": 0.059848395270731936,
+          "readout": "engine"
+        }
+      },
+      "active_params_m": 934.96,
+      "params_breakdown_m": {
+        "reader_truncated_active_m": 752.39,
+        "vega_engine_and_port_m": 16.44,
+        "asr_distil_whisper_m": 166.13,
+        "total_active_m": 934.96
+      },
+      "gpu": "NVIDIA L4",
+      "dtype": "reader=torch.bfloat16, asr=torch.float16",
+      "peak_vram_gib": 2.099,
+      "n_empty_transcript": 0,
+      "latency_l4": {
+        "per_clip_11q_decide_audio_e2e_168": {
+          "n": 168,
+          "median_ms": 180.006,
+          "mean_ms": 181.178,
+          "p95_ms": 185.276,
+          "max_ms": 440.13
+        },
+        "per_clip_11q_decide_internal_168": {
+          "n": 168,
+          "median_ms": 128.9,
+          "mean_ms": 129.007,
+          "p95_ms": 130.2,
+          "max_ms": 131.1
+        },
+        "per_clip_asr_implied_168": {
+          "n": 168,
+          "median_ms": 51.05,
+          "mean_ms": 52.172,
+          "p95_ms": 56.264,
+          "max_ms": 310.73
+        },
+        "subset24_asr_standalone": {
+          "n": 24,
+          "median_ms": 63.408,
+          "mean_ms": 59.992,
+          "p95_ms": 68.182,
+          "max_ms": 72.356
+        },
+        "subset24_decide_11q_text_only": {
+          "n": 24,
+          "median_ms": 129.758,
+          "mean_ms": 129.771,
+          "p95_ms": 130.154,
+          "max_ms": 130.461
+        },
+        "subset24_decide_1q_text_only": {
+          "n": 24,
+          "median_ms": 28.61,
+          "mean_ms": 29.007,
+          "p95_ms": 30.044,
+          "max_ms": 32.513
+        },
+        "subset24_decide_audio_1q_e2e": {
+          "n": 24,
+          "median_ms": 77.862,
+          "mean_ms": 77.288,
+          "p95_ms": 80.55,
+          "max_ms": 85.214
+        },
+        "all168_asr_standalone": {
+          "n": 168,
+          "median_ms": 88.203,
+          "mean_ms": 79.066,
+          "p95_ms": 100.891,
+          "max_ms": 106.973
+        }
+      },
+      "abstain_and_unbound": {
+        "overall": {
+          "all_11q": {
+            "abstain_rate": 0.0909,
+            "unbound_rate": 0.0,
+            "n_decisions": 1848
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 1008
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 336
+          },
+          "content_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 336
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 168
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0
+            }
+          }
+        },
+        "crema": {
+          "all_11q": {
+            "abstain_rate": 0.0909,
+            "unbound_rate": 0.0,
+            "n_decisions": 792
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 432
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 144
+          },
+          "content_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 144
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 72
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0
+            }
+          }
+        },
+        "ravdess": {
+          "all_11q": {
+            "abstain_rate": 0.0909,
+            "unbound_rate": 0.0,
+            "n_decisions": 1056
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 576
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 192
+          },
+          "content_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 192
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 96
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0
+            }
+          }
+        }
+      },
+      "crema": {
+        "n": 72,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.4517,
+        "six_ovr_auc": 0.5,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.2583,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 2.51,
+        "upset_neu": 2.76,
+        "upset_by_emo": {
+          "ANG": 2.51,
+          "DIS": 2.68,
+          "FEA": 2.57,
+          "HAP": 2.51,
+          "NEU": 2.76,
+          "SAD": 2.73
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.5,
+            0.5
+          ],
+          "five_ovr_auc": [
+            0.44,
+            0.4633
+          ],
+          "five_vn_auc": [
+            0.2,
+            0.3167
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.2917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.125,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.5917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.375,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.3917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.2083,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.2917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.125,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.7417,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.6917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4583,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.4853,
+        "six_ovr_auc": 0.4899,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.4875,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.22,
+        "upset_neu": 1.22,
+        "upset_by_emo": {
+          "ANG": 1.22,
+          "DIS": 1.22,
+          "FEA": 1.22,
+          "HAP": 1.22,
+          "NEU": 1.22,
+          "SAD": 1.22
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.468,
+            0.5125
+          ],
+          "five_ovr_auc": [
+            0.4562,
+            0.5125
+          ],
+          "five_vn_auc": [
+            0.4625,
+            0.5125
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.4875,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.5246,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5312,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.4512,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4688,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.4383,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4375,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.5125,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.525,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        }
+      },
+      "contamination": {
+        "crema_d_dfa": "text_only_via_asr (vegaml decide_audio transcribes via distil-whisper/distil-small.en into Qwen3.5-0.8B; no audio prosody input)",
+        "ravdess": "text_only_via_asr (vegaml decide_audio transcribes via distil-whisper/distil-small.en into Qwen3.5-0.8B; no audio prosody input)"
+      },
+      "latency_caveat": "Default pip install \"vegaml[audio]\" runs Qwen3.5 without optional causal-conv1d / flash-linear-attention kernels."
+    },
+    "vega_u_4b_decide_audio": {
+      "display_name": "Vega-U 4B (decide_audio)",
+      "repo_id": "nandakishorm/vega-U",
+      "reader_backbone": "Qwen/Qwen3.5-4B",
+      "asr_model": "distil-whisper/distil-small.en",
+      "vegaml_version": "0.20.8",
+      "mode": "complete_clip_asr_then_non_autoregressive_physics_engine_11q_batched",
+      "license": "Apache-2.0 (vegaml, vega-U, Qwen3.5); MIT (distil-whisper/distil-small.en)",
+      "score_schema_verification": {
+        "native_score_type": "score (6 ordered criteria levels [0..5])",
+        "score_field_used": "expected_score = sum_{k=0}^5 k * P(level k) natively on [0.0, 5.0] (no rescaling)",
+        "boolean_field_used": "boolean = P(yes) natively on [0.0, 1.0]",
+        "sample_score_answer": {
+          "probs": {
+            "0": 0.05535810447590105,
+            "1": 0.12796799342598408,
+            "2": 0.2618486418719723,
+            "3": 0.3563474793590498,
+            "4": 0.14441349558890618,
+            "5": 0.054064285278186505
+          },
+          "confidence": 0.3563474793590498,
+          "prediction_set": [
+            2,
+            3
+          ],
+          "abstain": true,
+          "unbound": false,
+          "settle_steps": 12,
+          "energy": -0.25425970554351807,
+          "score": 3,
+          "expected_score": 2.5686831239936354,
+          "readout": "engine"
+        },
+        "sample_boolean_answer": {
+          "probs": {
+            "False": 0.8262853237661435,
+            "True": 0.17371467623385656
+          },
+          "confidence": 0.8262853237661435,
+          "prediction_set": [
+            false
+          ],
+          "abstain": false,
+          "unbound": false,
+          "settle_steps": 12,
+          "energy": -0.8079759478569031,
+          "boolean": 0.17371467623385656,
+          "readout": "engine"
+        }
+      },
+      "active_params_m": 4391.47,
+      "params_breakdown_m": {
+        "reader_truncated_active_m": 4205.75,
+        "vega_engine_and_port_m": 19.59,
+        "asr_distil_whisper_m": 166.13,
+        "total_active_m": 4391.47
+      },
+      "gpu": "NVIDIA L4",
+      "dtype": "reader=torch.bfloat16, asr=torch.float16",
+      "peak_vram_gib": 8.859,
+      "n_empty_transcript": 0,
+      "latency_l4": {
+        "per_clip_11q_decide_audio_e2e_168": {
+          "n": 168,
+          "median_ms": 558.26,
+          "mean_ms": 556.63,
+          "p95_ms": 562.934,
+          "max_ms": 579.134
+        },
+        "per_clip_11q_decide_internal_168": {
+          "n": 168,
+          "median_ms": 505.7,
+          "mean_ms": 505.28,
+          "p95_ms": 508.465,
+          "max_ms": 509.2
+        },
+        "per_clip_asr_implied_168": {
+          "n": 168,
+          "median_ms": 51.714,
+          "mean_ms": 51.35,
+          "p95_ms": 56.68,
+          "max_ms": 71.934
+        },
+        "subset24_asr_standalone": {
+          "n": 24,
+          "median_ms": 49.863,
+          "mean_ms": 50.64,
+          "p95_ms": 55.346,
+          "max_ms": 87.198
+        },
+        "subset24_decide_11q_text_only": {
+          "n": 24,
+          "median_ms": 504.188,
+          "mean_ms": 504.604,
+          "p95_ms": 508.165,
+          "max_ms": 508.964
+        },
+        "subset24_decide_1q_text_only": {
+          "n": 24,
+          "median_ms": 54.655,
+          "mean_ms": 54.7,
+          "p95_ms": 55.711,
+          "max_ms": 55.976
+        },
+        "subset24_decide_audio_1q_e2e": {
+          "n": 24,
+          "median_ms": 99.76,
+          "mean_ms": 100.747,
+          "p95_ms": 106.212,
+          "max_ms": 111.088
+        }
+      },
+      "abstain_and_unbound": {
+        "overall": {
+          "all_11q": {
+            "abstain_rate": 0.0931,
+            "unbound_rate": 0.0016,
+            "n_decisions": 1848
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 1008
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 336
+          },
+          "content_2q": {
+            "abstain_rate": 0.0119,
+            "unbound_rate": 0.0,
+            "n_decisions": 336
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0179,
+            "n_decisions": 168
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0238,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0179
+            }
+          }
+        },
+        "crema": {
+          "all_11q": {
+            "abstain_rate": 0.0909,
+            "unbound_rate": 0.0,
+            "n_decisions": 792
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 432
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 144
+          },
+          "content_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 144
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 72
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0
+            }
+          }
+        },
+        "ravdess": {
+          "all_11q": {
+            "abstain_rate": 0.0947,
+            "unbound_rate": 0.0028,
+            "n_decisions": 1056
+          },
+          "emotion_6q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 576
+          },
+          "controls_2q": {
+            "abstain_rate": 0.0,
+            "unbound_rate": 0.0,
+            "n_decisions": 192
+          },
+          "content_2q": {
+            "abstain_rate": 0.0208,
+            "unbound_rate": 0.0,
+            "n_decisions": 192
+          },
+          "score_1q": {
+            "abstain_rate": 1.0,
+            "unbound_rate": 0.0312,
+            "n_decisions": 96
+          },
+          "per_question": {
+            "W1_ANG": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_DIS": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_FEA": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_HAP": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_NEU": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "W1_SAD": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_human": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CTL_refund": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_jacket": {
+              "abstain_rate": 0.0,
+              "unbound_rate": 0.0
+            },
+            "CON_door": {
+              "abstain_rate": 0.0417,
+              "unbound_rate": 0.0
+            },
+            "SCORE": {
+              "abstain_rate": 1.0,
+              "unbound_rate": 0.0312
+            }
+          }
+        }
+      },
+      "crema": {
+        "n": 72,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.4517,
+        "six_ovr_auc": 0.5,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.2583,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 2.33,
+        "upset_neu": 2.57,
+        "upset_by_emo": {
+          "ANG": 2.33,
+          "DIS": 2.49,
+          "FEA": 2.39,
+          "HAP": 2.33,
+          "NEU": 2.57,
+          "SAD": 2.54
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 12,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.5,
+            0.5
+          ],
+          "five_ovr_auc": [
+            0.44,
+            0.4633
+          ],
+          "five_vn_auc": [
+            0.2,
+            0.3167
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.2917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.125,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.5917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.375,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.3917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.2083,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.2917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.125,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.7417,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.6917,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4583,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "ravdess": {
+        "n": 96,
+        "top1_6way": 0.1667,
+        "five_ovr_auc": 0.4923,
+        "six_ovr_auc": 0.4894,
+        "five_ovr_ba": 0.5,
+        "six_ovr_ba": 0.5,
+        "five_vn_auc": 0.4875,
+        "ctl_human_yes": 0.0,
+        "ctl_refund_yes": 0.0,
+        "upset_ang": 1.61,
+        "upset_neu": 1.61,
+        "upset_by_emo": {
+          "ANG": 1.61,
+          "DIS": 1.62,
+          "FEA": 1.6,
+          "HAP": 1.63,
+          "NEU": 1.61,
+          "SAD": 1.61
+        },
+        "speaker_bootstrap_ci95": {
+          "n_speakers": 16,
+          "n_boot": 1000,
+          "six_ovr_auc": [
+            0.4625,
+            0.5184
+          ],
+          "five_ovr_auc": [
+            0.4625,
+            0.527
+          ],
+          "five_vn_auc": [
+            0.4625,
+            0.5125
+          ],
+          "six_ovr_ba": [
+            0.5,
+            0.5
+          ]
+        },
+        "per_emo": {
+          "ANG": {
+            "ovr_auc": 0.4875,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "DIS": {
+            "ovr_auc": 0.4871,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4688,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "FEA": {
+            "ovr_auc": 0.5113,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5312,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "HAP": {
+            "ovr_auc": 0.4508,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.4375,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "NEU": {
+            "ovr_auc": 0.475,
+            "ovr_ba": 0.5,
+            "vn_auc": null,
+            "vn_ba": null,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          },
+          "SAD": {
+            "ovr_auc": 0.525,
+            "ovr_ba": 0.5,
+            "vn_auc": 0.5,
+            "vn_ba": 0.5,
+            "target_yes": 0.0,
+            "other_yes": 0.0
+          }
+        }
+      },
+      "content": {
+        "CON_jacket": {
+          "auc": 1.0,
+          "ba": 1.0,
+          "yes_pos": 1.0,
+          "yes_neg": 0.0
+        },
+        "CON_door": {
+          "auc": 1.0,
+          "ba": 0.9792,
+          "yes_pos": 0.9583,
+          "yes_neg": 0.0
+        }
+      },
+      "contamination": {
+        "crema_d_dfa": "text_only_via_asr (vegaml decide_audio transcribes via distil-whisper/distil-small.en into Qwen3.5-4B; no audio prosody input)",
+        "ravdess": "text_only_via_asr (vegaml decide_audio transcribes via distil-whisper/distil-small.en into Qwen3.5-4B; no audio prosody input)"
+      },
+      "latency_caveat": "Default pip install \"vegaml[audio]\" runs Qwen3.5 without optional causal-conv1d / flash-linear-attention kernels."
+    }
+  }
+}
